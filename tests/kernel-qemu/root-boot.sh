@@ -9,6 +9,12 @@
 #   - the kernel's TLN deduction through #Σ (0.9 x 0.8 = 0.72)
 #   - cogsrv -t on the shared conformance script matches conform.out
 #   - cogsrv mounted on /n/cog answers through the kernel's 9P client
+#   - over QEMU's user network (RTL8139, 10.0.2.15), the guest mounts
+#     cogfsd running on the host with classic 9P2000, lists it, writes an
+#     atom, syncs a session, and the host reads that atom back
+#
+# The network check runs when $COGFSD is a cogfsd binary (by default
+# ../cogfsd/build/cogfsd beside this repository).
 #
 # Run build-and-boot.sh first: this reuses its toolchain and tree in $WORK.
 # The root image is stored uncompressed, because Inferno's 8c cannot
@@ -24,6 +30,9 @@ REPO=${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}
 PLAN9=${PLAN9:-$HOME/plan9port}
 WORK=${WORK:-$HOME/p9build}
 WAIT=${WAIT:-60}		# seconds to let the system run
+COGFSD=${COGFSD:-$REPO/../cogfsd/build/cogfsd}
+CPORT=${CPORT:-5645}		# cogfsd's port on the host
+[ -x "$COGFSD" ] && NET=1 || NET=0
 export PLAN9
 D=$WORK/root
 LOG=$WORK/logs
@@ -64,7 +73,7 @@ sources() {
 	mkdir -p $S/cmd/u/bzip2; cp -r $REPO/sys/src/cmd/bzip2/lib $S/cmd/u/bzip2/
 	cp -r $REPO/sys/lib/dist/cmd/bzfs $S/cmd/u/
 	mkdir -p $S/cmd/u/one
-	for c in init echo cat ls cmp bind mount sed date; do cp $REPO/sys/src/cmd/$c.c $S/cmd/u/one/; done
+	for c in init echo cat ls cmp bind mount sed date srv; do cp $REPO/sys/src/cmd/$c.c $S/cmd/u/one/; done
 	rewrite $(for l in $ULIBS; do echo $S/$l; done) $S/cmd/u
 }
 
@@ -82,7 +91,7 @@ programs() {
 	(p9env; set -e
 	U=$D/sys/src/cmd/u
 	cd $U/one
-	for c in init echo cat ls cmp bind mount sed date; do
+	for c in init echo cat ls cmp bind mount sed date srv; do
 		8c -FTVw $c.c && 8l -o $B/$c $c.8 || exit 1
 	done
 	cd $U/rc
@@ -108,11 +117,11 @@ programs() {
 rootfs() {
 	step "root file system"
 	rm -rf $R; mkdir -p $R/386/bin $R/rc/lib $R/rc/bin $R/lib $R/usr/glenda/lib $R/usr/glenda/tmp \
-		$R/tmp $R/mnt $R/n/cog $R/dev $R/env $R/proc $R/srv $R/fd $R/net $R/bin $R/root \
+		$R/tmp $R/mnt $R/n/cog $R/n/cogfsd $R/dev $R/env $R/proc $R/srv $R/fd $R/net $R/bin $R/root \
 		$R/sys/src/cmd/opencog/test
 	B=$WORK/rootbin
 	cp $B/init $R/386/init
-	for c in rc echo cat ls cmp bind mount sed date cogsrv cog; do cp $B/$c $R/386/bin/; done
+	for c in rc echo cat ls cmp bind mount sed date srv cogsrv cog; do cp $B/$c $R/386/bin/; done
 	$TR -d '\r' < $REPO/rc/lib/rcmain > $R/rc/lib/rcmain
 	for f in conform.cog conform.out; do
 		$TR -d '\r' < $REPO/sys/src/cmd/opencog/test/$f > $R/sys/src/cmd/opencog/test/$f
@@ -152,8 +161,25 @@ if not echo rootboot: opencog conformance FAILED
 cogsrv
 echo '(Inheritance (Concept "x") (Concept "y"))' >/n/cog/atoms
 echo rootboot: mounted cogsrv atoms `{cat /n/cog/atoms}
-echo rootboot: done
 EOF
+	if [ $NET = 1 ]; then
+		cat >> $R/rc/bin/termrc <<'EOF'
+bind -a '#l0' /net
+bind -a '#I0' /net
+echo bind ether /net/ether0 >/net/ipifc/clone
+echo add 10.0.2.15 255.255.255.0 >/net/ipifc/0/ctl
+echo add 0 0 10.0.2.2 >/net/iproute
+srv -n tcp!10.0.2.2!CPORT cogfsd /n/cogfsd
+echo rootboot: cogfsd files `{ls /n/cogfsd}
+echo '(Concept "fromplan9")' >/n/cogfsd/atoms
+echo rootboot: cogfsd atoms `{cat /n/cogfsd/atoms}
+s=`{cat /n/cogfsd/clone}
+echo sync >/n/cogfsd/$s/ctl
+echo rootboot: cogfsd session $s atoms `{cat /n/cogfsd/$s/atoms}
+EOF
+		$SED -i "s/CPORT/$CPORT/" $R/rc/bin/termrc
+	fi
+	echo 'echo rootboot: done' >> $R/rc/bin/termrc
 	python3 - $R $WORK/bzroot <<'PY'
 import os, sys, bz2, struct
 root, out = sys.argv[1], sys.argv[2]
@@ -187,6 +213,10 @@ kernel() {
 		skip && /^\t/ { next }
 		{ skip=0; print }' > pccogroot
 	$TR -d '\r' < $REPO/sys/src/9/pc/main.c | $SED -E "s#(^|[[:space:]<\"])/(sys|386|lib)/#\1$D/\2/#g" > main.c
+	# mksystab's sam step misbehaves under plan9port, and sources() just
+	# renewed libc's sys.h: put the checked-in systab.h back, newer than it
+	$TR -d '\r' < $REPO/sys/src/9/port/systab.h | $SED "s#\"/sys/#\"$D/sys/#" > ../port/systab.h
+	touch -d "+1 hour" ../port/systab.h
 	rm -f 9pccogroot *.8 ../boot/*.8 ../boot/libboot.a8 init.h reboot.h
 	(p9env; mk CONF=pccogroot 9pccogroot > $LOG/kernel-root.log 2>&1) || die "kernel failed: see $LOG/kernel-root.log"
 	python3 - 9pccogroot $WORK/9pccogroot.mb <<'PY'
@@ -201,11 +231,22 @@ PY
 
 boot() {
 	step "boot in QEMU"
-	printf 'console=0 b115200\nnobootprompt=local\nuser=glenda\n\0' > $WORK/plan9.ini
+	printf 'console=0 b115200\nnobootprompt=local\nuser=glenda\nether0=type=rtl8139\n\0' > $WORK/plan9.ini
 	rm -f $LOG/serial.txt
+	if [ $NET = 1 ]; then
+		"$COGFSD" -l 127.0.0.1:$CPORT > $LOG/cogfsd.log 2>&1 &
+		cpid=$!
+		sleep 1
+	fi
 	timeout $WAIT qemu-system-i386 -kernel $WORK/9pccogroot.mb -m 256 -display none \
 		-device loader,file=$WORK/plan9.ini,addr=0x1240,force-raw=on \
+		-nic user,model=rtl8139 \
 		-serial file:$LOG/serial.txt -monitor none > $LOG/qemu-root.log 2>&1
+	if [ $NET = 1 ]; then
+		# what the guest wrote, read back on the host
+		hostatoms=$($PLAN9/bin/9p -a "tcp!127.0.0.1!$CPORT" read atoms 2>>$LOG/cogfsd.log)
+		kill $cpid; wait $cpid 2>/dev/null
+	fi
 	$TR -d '\r' < $LOG/serial.txt | $GREP -v '^E820'
 	fail=0
 	for want in 'rootboot: termrc as glenda' 'rootboot: kernel tln deduction .* weight 0.7200' \
@@ -213,6 +254,16 @@ boot() {
 			'rootboot: done'; do
 		$TR -d '\r' < $LOG/serial.txt | $GREP -q "$want" || { echo "root-boot: missing: $want"; fail=1; }
 	done
+	if [ $NET = 1 ]; then
+		for want in 'rootboot: cogfsd files .*atoms.*clone.*ctl' 'rootboot: cogfsd atoms \(Concept "fromplan9"\)' \
+				'rootboot: cogfsd session [0-9]+ atoms \(Concept "fromplan9"\)'; do
+			$TR -d '\r' < $LOG/serial.txt | $GREP -Eq "$want" || { echo "root-boot: missing: $want"; fail=1; }
+		done
+		echo "host reads: $hostatoms"
+		echo "$hostatoms" | $GREP -q 'Concept "fromplan9"' || { echo "root-boot: the host does not see the guest's atom"; fail=1; }
+	else
+		echo "root-boot: no cogfsd at $COGFSD: network check skipped"
+	fi
 	[ $fail = 0 ] || die "user-space checks failed: see $LOG/serial.txt"
 	echo "root-boot: ok"
 }

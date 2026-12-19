@@ -1,5 +1,7 @@
 # pccog - a test kernel that boots far enough to start the cognitive
 # subsystem; tests/kernel-qemu/build-and-boot.sh builds and boots it.
+# It has an RTL8139 (QEMU's -nic model=rtl8139) and the IP stack, so
+# tests/kernel-qemu/root-boot.sh can mount a 9P server on the host.
 dev
 	root
 	cons
@@ -15,12 +17,25 @@ dev
 	rtc
 	uart
 
+	ether		netif
+	ip		arp chandial ip ipv6 ipaux iproute netlog nullmedium pktmedium ptclbsum386 inferno
+
 link
 	realmode
+	ether8139	pci
+	ethermedium
+	loopbackmedium
 
 misc
 	mtrr
 	uarti8250
+
+ip
+	tcp
+	udp
+	ipifc
+	icmp
+	icmp6
 
 port
 	int cpuserver = 0;

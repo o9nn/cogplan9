@@ -99,7 +99,22 @@ placed at the kernel's configuration address by QEMU's loader device
   (weights 0.9 and 0.8 give 0.72);
 - `cogsrv -t` on the shared conformance script gives `conform.out`
   byte for byte;
-- `cogsrv` mounted on `/n/cog` answers through the kernel's 9P client.
+- `cogsrv` mounted on `/n/cog` answers through the kernel's 9P client;
+- over the network, with `cogfsd` from the sibling `cogfsd` repository
+  (`COGFSD=path/to/cogfsd`, by default `../cogfsd/build/cogfsd`): the
+  script starts it on the host at `127.0.0.1:5645` (`CPORT`), and QEMU
+  gives the guest an RTL8139 on its user network (`-nic
+  user,model=rtl8139`, `ether0=type=rtl8139`). `termrc` binds `#l0` and
+  `#I0`, sets 10.0.2.15 with a route through 10.0.2.2, mounts cogfsd with
+  `srv -n tcp!10.0.2.2!5645 cogfsd /n/cogfsd` (classic 9P2000), lists
+  it, writes `(Concept "fromplan9")` to its `atoms`, and makes and syncs a
+  session that then sees it. Afterwards the host reads `atoms` with
+  plan9port's `9p` and must find the guest's atom. Without a `cogfsd`
+  binary the network check is skipped.
+
+The kernel picks up a fresh copy of the checked-in `port/systab.h` before
+building, as `build-and-boot.sh` does: `mksystab`'s `sam` step misbehaves
+under plan9port.
 
 Host-only differences, in the `WORK` copy only: the root image is stored
 uncompressed (Inferno's `8c` cannot preprocess `bzlib.h`, so `bzfs` is
