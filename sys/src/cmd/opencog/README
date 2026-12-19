@@ -1,0 +1,175 @@
+opencog for Plan 9
+
+A small AtomSpace with pattern matching, PLN-style inference and
+ECAN-style attention, served as files over 9P.  It is one of two
+implementations of the same interface:
+
+	Plan 9		C		cogplan9: sys/src/cmd/opencog
+	Inferno		Limbo		cogfernos: appl/lib/opencog.b, appl/cmd/cogfs.b
+
+Both serve the same files and give the same replies to the same
+requests, byte for byte, so either system can mount the other's
+space, and a dump of one can be copied into the other.
+
+It is self-contained: it does not use libatomspace, libpln or
+libplan9cog, and it is a user program, not part of the kernel.
+
+
+Building
+
+On Plan 9:
+	mk install		# /$objtype/bin/cogsrv and /$objtype/bin/cog
+	mk test
+
+With plan9port:
+	mk -f mkfile.p9p all	# o.cogsrv and o.cog
+	mk -f mkfile.p9p test
+
+
+Running
+
+	cogsrv			# mounts on /n/cog
+	cogsrv -m /n/kb		# or elsewhere
+	cogsrv -s cog		# posts /srv/cog
+	cogsrv -l 'tcp!*!5640'	# serves callers on the network
+	cogsrv -t script	# runs a script of requests, no service
+
+With plan9port nothing can be mounted, so cog is of no use there;
+cogsrv with no options posts `cog' for 9p(1), and -l serves the network:
+	9p read cog/atoms
+	echo '(Concept "cat")' | 9p write cog/atoms
+	9p -a 'tcp!127.0.0.1!5640' read stats
+Each 9p command opens the file afresh, so it cannot read the reply to
+a request it wrote; query, pln and ecan need a client that can mount,
+such as Inferno's.
+
+cog writes a request to a file of a mounted space and prints the reply:
+
+	cog atoms '(Inheritance (Concept "cat") (Concept "animal") (stv 0.9 0.8))'
+	cog query '(Inheritance $x (Concept "animal"))'
+	cog pln 'forward 3'
+	cog -f script
+
+
+Atoms
+
+An atom is a node or a link, written as in OpenCog's Atomese:
+
+	(Concept "cat")
+	(Inheritance (Concept "cat") (Concept "animal"))
+
+A node has a type and a quoted name (\" and \\ quote those characters);
+a link has a type and any number of atoms.  Types are any words.
+An atom exists once: writing it again denotes the same atom.
+
+An atom may carry a truth value, written last inside it:
+
+	(Concept "cat" (stv 0.9 0.8))
+
+The numbers are strength and confidence, each from 0 to 1.  An atom
+without one has (stv 1 0); confidence 0 means there is no evidence.
+
+$x is short for (Variable "$x").
+
+
+Files
+
+A request and its reply use one open file: write the request, then
+read from offset 0.  A request that is refused fails the write with
+an error.  Reading a file that has not been written gives the
+default contents described below.
+
+atoms
+	Write: atoms to add, any number, separated by white space.
+	An expression may be split across writes.  A truth value
+	given replaces the atom's.  Reply: each atom added, one a line.
+	Read: the space as text: every atom that no link holds or
+	that has a truth value, in order of creation.  Written to the
+	atoms file of an empty space it rebuilds the space (but not
+	the attention of its atoms).
+
+query
+	Write a pattern: an expression in which variables stand for
+	any atom.  (And p1 p2 ...) asks for all of several patterns at
+	once.  Reply: a line for each solution, giving the variables in
+	order of first appearance:
+		$x=(Concept "cat") $y=(Concept "animal")
+	For a pattern without variables the reply is the atom itself,
+	with its truth value, if it exists.
+
+	(Bind pattern rewrite) adds, for each solution, the atom made
+	by filling the variables of the rewrite.  Reply: the atoms made.
+
+pln
+	forward [n]
+		Run up to n rounds (default 1) of forward chaining,
+		stopping early when a round changes nothing.  Two rules
+		are applied to the atoms that have confidence above 0:
+		deduction, on pairs of Inheritance or of Implication links
+		A->B, B->C, giving A->C; and modus ponens, on A and
+		(Implication A B), giving B.  A conclusion is kept only if
+		its confidence is greater than what the atom already has.
+		Reply: the atoms whose truth value changed.
+	revise atom
+		The atom must exist and be written with a truth value.
+		Merge that value into the atom's as independent evidence.
+		Reply: the atom.
+
+	Deduction gives strength sAB*sBC + (1-sAB)*(sC - sB*sBC)/(1-sB)
+	when B and C have confidence above 0 and sB < 1, and sAB*sBC
+	otherwise, with confidence cAB*cBC.  Modus ponens gives
+	strength sA*sAB and confidence cA*cAB.  Revision weights each
+	strength by n = 800*c/(1-c) and gives confidence n/(n+800) for
+	the summed n.
+
+ecan
+	Attention is a currency.  10000 units are shared between a
+	central fund and the short-term importance (sti) of the atoms.
+
+	stimulate atom n
+		Pay n units from the fund to the atom.  Reply: its sti
+		and the atom.
+	spread
+		Every atom passes a fifth of its sti to its neighbours
+		(the atoms it links and the links that hold it) in equal
+		whole shares.  Reply: funds n.
+	rent
+		Every atom with sti pays a tenth of it, at least 1, back
+		to the fund.  Reply: funds n.
+	focus [n]
+		Reply: the n (default 10) atoms with most sti, as lines
+		of sti and atom, greatest first.
+	Read: the same as focus.
+
+stats
+	Read: the number of atoms, nodes and links, the fund, and the
+	total sti.  funds + sti is always 10000.
+
+ctl
+	Write: clear, to empty the space.
+	Read: the implementation and the version of this interface.
+
+
+Limits
+
+What is here is a small part of OpenCog.  There is no deletion of
+single atoms, no typed variables, no backward chaining, no rules
+beyond the three above, no long-term importance or forgetting, and
+no persistence other than saving the text of the atoms file.
+Matching tries every atom against every clause, so a query costs
+(number of atoms) to the power (number of clauses).
+
+
+Files
+
+	cog.h		data structures
+	atom.c		the space: atoms held once, by hash
+	sexp.c		reading and printing atoms
+	match.c		pattern matching
+	pln.c		inference
+	ecan.c		attention
+	conv.c		requests and replies; the script runner
+	cogsrv.c	the 9P server
+	cog.c		the client
+	test/conform.cog	script of requests that every implementation runs
+	test/conform.out	the transcript it must produce
