@@ -86,6 +86,8 @@ enum
 /*
  * Initialize rule registry
  */
+static void	cogureadddefaultrules(void);
+
 void
 cogureinit(void)
 {
@@ -97,7 +99,7 @@ cogureinit(void)
 	rulereg->rules = smalloc(sizeof(CogRule*) * rulereg->maxrules);
 	rulereg->nrules = 0;
 	
-	/* Register default PLN rules */
+	/* Register default TLN rules */
 	cogureadddefaultrules();
 }
 
@@ -176,9 +178,9 @@ findrule(char *name)
 }
 
 /*
- * Add default PLN rules
+ * Add default TLN rules
  */
-void
+static void
 cogureadddefaultrules(void)
 {
 	/* Deduction rules */
@@ -198,10 +200,6 @@ cogureadddefaultrules(void)
 	/* Abduction rules */
 	cogureaddrule("abduction.Simple", RuleAbduction,
 		"Implication(A,B) & B => A [hypothesis]");
-	
-	/* Revision rules */
-	cogureaddrule("revision.TruthValue", RuleCustom,
-		"Atom(A,TV1) & Atom(A,TV2) => Atom(A,Revised(TV1,TV2))");
 }
 
 /*
@@ -248,7 +246,7 @@ writectl(CogRule *r, void *va, long n)
 		r->enabled = 0;
 	}
 	else if(strcmp(fields[0], "weight") == 0){
-		r->weight = atof(fields[1]);
+		r->weight = cogstrtof(fields[1]);
 	}
 	else if(strcmp(fields[0], "reset") == 0){
 		r->applied = 0;
@@ -347,7 +345,7 @@ readtrace(CogRule *r, void *va, long n, vlong offset)
 
 /*
  * Update rule statistics
- * Called by PLN inference engine
+ * Called by TLN inference engine
  */
 void
 cogurestats(char *rulename, int succeeded, vlong exectime)
@@ -370,7 +368,7 @@ cogurestats(char *rulename, int succeeded, vlong exectime)
 
 /*
  * Set rule trace
- * Called by PLN inference engine during execution
+ * Called by TLN inference engine during execution
  */
 void
 coguretrace(char *rulename, char *trace, int tracelen)

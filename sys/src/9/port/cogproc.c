@@ -15,25 +15,9 @@
 #include	"fns.h"
 #include	"../port/error.h"
 
-/* Cognitive Process Extensions */
-typedef struct CogProcExt CogProcExt;
-struct CogProcExt {
-	ulong	atomid;		/* Process's primary atom ID */
-	short	sti;		/* Process short-term importance */
-	short	lti;		/* Process long-term importance */
-	ulong	inferences;	/* Inferences performed */
-	ulong	cogcycles;	/* Cognitive cycles executed */
-	int	cogstate;	/* Cognitive state */
-	Lock;
-};
-
-enum {
-	CogIdle = 0,
-	CogThinking,
-	CogReasoning,
-	CogLearning,
-	CogWaiting,
-};
+/*
+ * CogProcExt and the states CogIdle .. CogWaiting are in portdat.h.
+ */
 
 /* Associate cognitive extension with process */
 static CogProcExt**	cogprocs;
@@ -57,19 +41,20 @@ CogProcExt*
 cogprocalloc(void)
 {
 	CogProcExt *ce;
+	int i;
 
-	lock(&cogproclock);
-	if(ncogprocs >= maxcogprocs) {
-		unlock(&cogproclock);
-		return nil;
+	/*
+	 * every kernel's newproc comes here, the first time while it
+	 * boots, so the tables are made here if its main has not
+	 */
+	if(cogprocs == nil){
+		cogprocinit();
+		cogatomspaceinit();
 	}
 
 	ce = malloc(sizeof(CogProcExt));
-	if(ce == nil) {
-		unlock(&cogproclock);
+	if(ce == nil)
 		return nil;
-	}
-
 	ce->atomid = 0;
 	ce->sti = 0;
 	ce->lti = 0;
@@ -77,15 +62,28 @@ cogprocalloc(void)
 	ce->cogcycles = 0;
 	ce->cogstate = CogIdle;
 
-	cogprocs[ncogprocs++] = ce;
+	lock(&cogproclock);
+	/* reuse a slot freed by cogprocextfree */
+	for(i = 0; i < ncogprocs; i++)
+		if(cogprocs[i] == nil)
+			break;
+	if(i == ncogprocs) {
+		if(ncogprocs >= maxcogprocs) {
+			unlock(&cogproclock);
+			free(ce);
+			return nil;
+		}
+		ncogprocs++;
+	}
+	cogprocs[i] = ce;
 	unlock(&cogproclock);
 
 	return ce;
 }
 
-/* Free cognitive extension */
+/* Free cognitive extension (from pexit) */
 void
-cogprocfree(CogProcExt *ce)
+cogprocextfree(CogProcExt *ce)
 {
 	int i;
 
@@ -100,8 +98,8 @@ cogprocfree(CogProcExt *ce)
 			break;
 		}
 	}
-	free(ce);
 	unlock(&cogproclock);
+	free(ce);
 }
 
 /* Cognitive priority calculation */
@@ -118,7 +116,7 @@ cogpriority(CogProcExt *ce)
 	pri = ce->sti;
 	if(ce->cogstate == CogThinking)
 		pri += 10;
-	else if(ce->cogstate == CogReasoning)
+	else if(ce->cogstate == CogInferring)
 		pri += 20;
 	unlock(ce);
 	
@@ -168,7 +166,7 @@ coginfer(CogProcExt *ce)
 		return;
 
 	lock(ce);
-	ce->cogstate = CogReasoning;
+	ce->cogstate = CogInferring;
 	ce->inferences++;
 	ce->cogcycles++;
 	unlock(ce);
@@ -326,6 +324,7 @@ cogboost(CogProcExt *ce, short boost)
 void
 cogsleep(CogProcExt *ce, int ms)
 {
+	USED(ms);
 	if(ce == nil)
 		return;
 
@@ -346,4 +345,20 @@ cogresume(CogProcExt *ce)
 	lock(ce);
 	ce->cogstate = CogIdle;
 	unlock(ce);
+}
+
+/*
+ * Background attention decay (kproc started in main).
+ * Once a second: decay process STI, atom STI and memory importance.
+ */
+void
+cogdecayproc(void *v)
+{
+	USED(v);
+	for(;;){
+		tsleep(&up->sleep, return0, 0, 1000);
+		cogdecayprocs();
+		cogecanupdate();
+		cogmemdecay();
+	}
 }

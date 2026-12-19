@@ -1,4 +1,4 @@
-// cog/core/core.hpp — Shared types: Atom, AtomSpace, TruthValue, AttentionValue
+// cog/core/core.hpp — Shared types: Atom, AtomSpace, FloatValue, AttentionValue
 // Header-only, C++11, zero external dependencies
 // SPDX-License-Identifier: MIT
 #ifndef COG_CORE_HPP
@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <sstream>
 #include <unordered_map>
@@ -75,21 +76,18 @@ inline bool atom_type_is_node(AtomType t) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TruthValue — Probabilistic truth value (strength, confidence)
+// FloatValue — A vector of floats; atoms carry a key -> FloatValue table
 // ─────────────────────────────────────────────────────────────────────────────
-struct TruthValue {
-    float strength;
-    float confidence;
+typedef std::vector<double> FloatValue;
 
-    TruthValue() : strength(0.0f), confidence(0.0f) {}
-    TruthValue(float s, float c) : strength(s), confidence(c) {}
-
-    std::string to_string() const {
-        std::ostringstream os;
-        os << "(stv " << strength << " " << confidence << ")";
-        return os.str();
-    }
-};
+inline std::string float_value_to_string(const FloatValue& v) {
+    std::ostringstream os;
+    os << "(FloatValue";
+    for (size_t i = 0; i < v.size(); ++i)
+        os << " " << v[i];
+    os << ")";
+    return os.str();
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AttentionValue — ECAN attention allocation (STI, LTI, VLTI)
@@ -111,7 +109,7 @@ struct Atom {
     AtomType            type;
     std::string         name;       // For nodes
     std::vector<Handle> outgoing;   // For links
-    TruthValue          tv;
+    std::map<Handle, FloatValue> values; // Key atom -> value
     AttentionValue      av;
 
     Atom() : handle(UNDEFINED_HANDLE), type(AtomType::CONCEPT_NODE) {}
@@ -132,7 +130,9 @@ struct Atom {
             }
             os << "]";
         }
-        os << " " << tv.to_string() << ")";
+        for (auto& kv : values)
+            os << " " << kv.first << "=" << float_value_to_string(kv.second);
+        os << ")";
         return os.str();
     }
 };
@@ -148,32 +148,56 @@ public:
     size_t size() const { return atoms_.size(); }
 
     // Add a node
-    Handle add_node(AtomType type, const std::string& name,
-                    TruthValue tv = TruthValue()) {
+    Handle add_node(AtomType type, const std::string& name) {
         Atom a;
         a.handle = next_handle_++;
         a.type = type;
         a.name = name;
-        a.tv = tv;
         atoms_[a.handle] = a;
         return a.handle;
     }
 
     // Add a link
-    Handle add_link(AtomType type, const std::vector<Handle>& outgoing,
-                    TruthValue tv = TruthValue()) {
+    Handle add_link(AtomType type, const std::vector<Handle>& outgoing) {
         Atom a;
         a.handle = next_handle_++;
         a.type = type;
         a.outgoing = outgoing;
-        a.tv = tv;
         atoms_[a.handle] = a;
         return a.handle;
     }
 
-    // Remove an atom by handle
+    // Remove an atom by handle; values stored under it as key go with it
     bool remove_atom(Handle h) {
-        return atoms_.erase(h) > 0;
+        if (atoms_.erase(h) == 0)
+            return false;
+        for (auto& kv : atoms_)
+            kv.second.values.erase(h);
+        return true;
+    }
+
+    // Store a value on atom h under the key atom (false if either is missing)
+    bool set_value(Handle h, Handle key, const FloatValue& v) {
+        auto it = atoms_.find(h);
+        if (it == atoms_.end() || atoms_.find(key) == atoms_.end())
+            return false;
+        it->second.values[key] = v;
+        return true;
+    }
+
+    // Value of atom h under key (nullptr if none)
+    const FloatValue* get_value(Handle h, Handle key) const {
+        auto it = atoms_.find(h);
+        if (it == atoms_.end())
+            return nullptr;
+        auto vt = it->second.values.find(key);
+        return (vt != it->second.values.end()) ? &vt->second : nullptr;
+    }
+
+    // Remove the value of atom h under key
+    bool remove_value(Handle h, Handle key) {
+        auto it = atoms_.find(h);
+        return it != atoms_.end() && it->second.values.erase(key) > 0;
     }
 
     // Get atom by handle (nullptr if not found)

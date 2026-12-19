@@ -36,6 +36,45 @@ temporalinit(AtomSpace *current)
 	return ts;
 }
 
+/* Free a copied value list */
+static void
+valuelistfree(AtomValue *list)
+{
+	AtomValue *next;
+
+	for(; list != nil; list = next){
+		next = list->next;
+		valuefree(list->val);
+		free(list);
+	}
+}
+
+/* Copy an atom's value list; the keys stay the same atoms */
+static AtomValue*
+valuelistcopy(AtomValue *list)
+{
+	AtomValue *copy, *e, **l;
+
+	copy = nil;
+	l = &copy;
+	for(; list != nil; list = list->next){
+		if(list->val == nil)
+			continue;
+		e = mallocz(sizeof(AtomValue), 1);
+		if(e == nil)
+			break;
+		e->key = list->key;
+		e->val = valuenew(list->val->v, list->val->n);
+		if(e->val == nil){
+			free(e);
+			break;
+		}
+		*l = e;
+		l = &e->next;
+	}
+	return copy;
+}
+
 void
 temporalfree(TemporalSpace *ts)
 {
@@ -53,6 +92,7 @@ temporalfree(TemporalSpace *ts)
 		ta = ts->history[i];
 		while(ta != nil){
 			nextta = ta->next;
+			valuelistfree(ta->valuesat);
 			free(ta);
 			ta = nextta;
 		}
@@ -127,42 +167,48 @@ temporalfindat(TemporalSpace *ts, ulong id, vlong time)
 	return nil;
 }
 
-/* Get truth value of atom at specific time */
-TruthValue
-temporaltvat(TemporalSpace *ts, Atom *a, vlong time)
+/*
+ * Get the value an atom had under key at a specific time.
+ * The result belongs to the atom or to its history record;
+ * nil if the atom had no value under key then.
+ */
+Value*
+temporalvalueat(TemporalSpace *ts, Atom *a, Atom *key, vlong time)
 {
-	TruthValue tv;
 	int i;
 	TemporalAtom *ta;
+	AtomValue *e;
 
-	memset(&tv, 0, sizeof(tv));
-	tv.strength = 0.5;
-
-	if(ts == nil || a == nil)
-		return tv;
+	if(ts == nil || a == nil || key == nil)
+		return nil;
 
 	/* Current time */
 	if(time == 0 || time >= temporalnow())
-		return atomgettruth(a);
+		return atomgetvalue(a, key);
 
 	lock(ts);
 
-	/* Find historical truth value */
+	/* Find historical value */
 	for(i = 0; i < ts->nhistory; i++){
 		for(ta = ts->history[i]; ta != nil; ta = ta->next){
 			if(ta->atom == nil || ta->atom->id != a->id)
 				continue;
 
 			if(ta->tstart <= time && (ta->tend == 0 || ta->tend > time)){
-				tv = ta->tvat;
+				for(e = ta->valuesat; e != nil; e = e->next){
+					if(e->key == key){
+						unlock(ts);
+						return e->val;
+					}
+				}
 				unlock(ts);
-				return tv;
+				return nil;
 			}
 		}
 	}
 
 	unlock(ts);
-	return tv;
+	return nil;
 }
 
 /* Delete atom and record end time in history */
@@ -217,7 +263,7 @@ temporalrecord(TemporalSpace *ts, Atom *a)
 	ta->atom = a;
 	ta->tstart = now;
 	ta->tend = 0;	/* Still valid */
-	ta->tvat = atomgettruth(a);
+	ta->valuesat = valuelistcopy(a->values);
 	ta->prev = nil;
 	ta->next = nil;
 
@@ -256,6 +302,7 @@ temporalrecord(TemporalSpace *ts, Atom *a)
 			newhistory = realloc(ts->history, sizeof(TemporalAtom*) * ts->maxhistory);
 			if(newhistory == nil){
 				unlock(ts);
+				valuelistfree(ta->valuesat);
 				free(ta);
 				return -1;
 			}
@@ -342,6 +389,7 @@ temporalprune(TemporalSpace *ts, vlong before)
 				if(next != nil)
 					next->prev = prev;
 
+				valuelistfree(ta->valuesat);
 				free(ta);
 			} else {
 				prev = ta;
@@ -357,8 +405,10 @@ Snapshot*
 temporalsnap(TemporalSpace *ts, char *name)
 {
 	Snapshot *snap;
-	int i;
+	int i, j, natoms;
 	Atom *a, *copy;
+	Atom **copies;
+	AtomValue *e;
 
 	if(ts == nil || name == nil)
 		return nil;
@@ -381,7 +431,11 @@ temporalsnap(TemporalSpace *ts, char *name)
 	lock(ts);
 
 	if(ts->current != nil){
-		for(i = 0; i < ts->current->natoms; i++){
+		/* copies[i] is the snapshot's copy of current->atoms[i] */
+		natoms = ts->current->natoms;
+		copies = mallocz(sizeof(Atom*) * (natoms + 1), 1);
+
+		for(i = 0; i < natoms; i++){
 			a = ts->current->atoms[i];
 			if(a == nil)
 				continue;
@@ -394,12 +448,28 @@ temporalsnap(TemporalSpace *ts, char *name)
 			}
 
 			if(copy != nil){
-				TruthValue tv = atomgettruth(a);
 				AttentionValue av = atomgetattention(a);
-				atomsettruth(copy, tv);
 				atomsetattention(copy, av);
 			}
+			if(copies != nil)
+				copies[i] = copy;
 		}
+
+		/* Copy values, keyed by the snapshot's copies of the keys */
+		for(i = 0; copies != nil && i < natoms; i++){
+			a = ts->current->atoms[i];
+			if(a == nil || copies[i] == nil)
+				continue;
+
+			for(e = a->values; e != nil; e = e->next){
+				for(j = 0; j < natoms; j++)
+					if(ts->current->atoms[j] == e->key)
+						break;
+				if(j < natoms && copies[j] != nil)
+					atomsetvalue(copies[i], copies[j], e->val);
+			}
+		}
+		free(copies);
 	}
 
 	/* Add to snapshot list */
@@ -705,20 +775,54 @@ temporalstr(vlong t)
 	return buf;
 }
 
+/*
+ * The numbers of "YYYY-MM-DD HH:MM:SS" in order, as far as they go;
+ * each after the first must follow its separator.  Returns how many.
+ */
+static int
+datefields(char *s, int *f)
+{
+	static char sep[] = "--  ::";
+	char *e;
+	int n;
+
+	for(n = 0; n < 6; n++){
+		if(n > 0){
+			if(sep[n-1] == ' '){
+				if(*s != ' ' && *s != '\t')
+					break;
+				while(*s == ' ' || *s == '\t')
+					s++;
+			}else if(*s++ != sep[n-1])
+				break;
+		}
+		f[n] = strtol(s, &e, 10);
+		if(e == s)
+			break;
+		s = e;
+	}
+	return n;
+}
+
 vlong
 temporalparse(char *s)
 {
 	Tm tm;
-	int n;
+	int f[6], n;
 
 	if(s == nil)
 		return 0;
 
 	/* Parse ISO-like format: YYYY-MM-DD HH:MM:SS */
 	memset(&tm, 0, sizeof(tm));
-	n = sscanf(s, "%d-%d-%d %d:%d:%d",
-		&tm.year, &tm.mon, &tm.mday,
-		&tm.hour, &tm.min, &tm.sec);
+	memset(f, 0, sizeof f);
+	n = datefields(s, f);
+	tm.year = f[0];
+	tm.mon = f[1];
+	tm.mday = f[2];
+	tm.hour = f[3];
+	tm.min = f[4];
+	tm.sec = f[5];
 
 	if(n < 3)
 		return 0;

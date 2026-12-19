@@ -55,6 +55,7 @@ typedef int    Devgen(Chan*, char*, Dirtab*, int, int, Dir*);
 typedef struct CogProcExt CogProcExt;
 typedef struct CogMemBlock CogMemBlock;
 typedef struct CogProc CogProc;
+typedef struct CogProgram CogProgram;
 typedef struct CogAtom CogAtom;
 typedef struct CogAtomSpace CogAtomSpace;
 
@@ -1068,10 +1069,17 @@ enum
 	CogMemInference,	/* Inference workspace */
 };
 
-/* Cognitive process extension */
+/* Per-process cognitive state limits (devcogproc goals and beliefs) */
+enum
+{
+	NCOGGOALS	= 16,	/* Goal atoms per process */
+	NCOGBELIEFS	= 32,	/* Belief atoms per process */
+};
+
+/* Cognitive process extension (cogproc.c; Proc->cogext) */
 struct CogProcExt
 {
-	ulong	atomid;		/* Process's atom in AtomSpace */
+	ulong	atomid;		/* Process's focus atom in AtomSpace */
 	short	sti;		/* Short-term importance */
 	short	lti;		/* Long-term importance */
 	short	vlti;		/* Very long-term importance */
@@ -1080,32 +1088,40 @@ struct CogProcExt
 	int	cogstate;	/* Current cognitive state */
 	int	cogpri;		/* Cognitive priority boost */
 	vlong	cogcycles;	/* Cycles spent in cognitive ops */
+	short	focussti;	/* Focus STI threshold (devcogproc focus file) */
+	ulong	focuses;	/* Focus shifts */
+	ulong	goalupdates;	/* Goal updates */
+	ulong	goals[NCOGGOALS];	/* Goal atom IDs */
+	int	ngoals;
+	ulong	beliefs[NCOGBELIEFS];	/* Belief atom IDs */
+	int	nbeliefs;
 	Lock;			/* Process cognitive lock */
 };
 
-/* Cognitive memory block header */
+/* Cognitive memory block (cogmem.c) */
 struct CogMemBlock
 {
-	ulong	id;		/* Block identifier */
-	int	type;		/* Memory type (CogMemGeneral, etc.) */
+	void	*addr;		/* Memory address */
 	ulong	size;		/* Block size */
-	short	importance;	/* Importance for GC */
-	CogMemBlock *next;	/* Free list link */
+	short	sti;		/* Importance for retention */
+	short	lti;		/* Long-term value */
+	int	type;		/* Memory type (CogMemGeneral, etc.) */
+	ulong	lastaccess;	/* Last access time (ticks) */
+	CogMemBlock *next;	/* Next in list */
 	Lock;			/* Block lock */
 };
 
-/* Cognitive VM process state */
+/* Cognitive VM process state (cogvm.c) */
 struct CogProc
 {
+	int	cogpid;		/* Cognitive process ID */
 	Proc	*proc;		/* Associated kernel process */
-	CogProcExt *ext;	/* Cognitive extension */
-	int	pc;		/* Cognitive program counter */
-	ulong	*code;		/* Cognitive bytecode */
-	int	codelen;	/* Code length */
-	ulong	*stack;		/* Cognitive stack */
-	int	sp;		/* Stack pointer */
-	int	stacksize;	/* Stack size */
-	int	state;		/* VM state */
+	CogProgram *program;	/* Current program (struct private to cogvm.c) */
+	int	*regs;		/* Cognitive registers */
+	int	nregs;		/* Number of registers */
+	short	sti;		/* Process STI budget */
+	short	lti;		/* Process LTI budget */
+	ulong	cycles;		/* Cycles executed */
 	Lock;			/* VM lock */
 };
 
@@ -1117,13 +1133,12 @@ struct CogAtom
 	char	name[256];	/* Atom name (for nodes) */
 	CogAtom	**outgoing;	/* Outgoing atoms (for links) */
 	int	noutgoing;	/* Number of outgoing atoms */
-	float	tvstrength;	/* Truth value strength */
-	float	tvconf;		/* Truth value confidence */
+	float	weight;		/* TLN weight: entry in the relation tensor */
 	short	sti;		/* Short-term importance */
 	short	lti;		/* Long-term importance */
 	short	vlti;		/* Very long-term importance */
-	ulong	refcount;	/* Reference count */
-	CogAtom	*hash;		/* Hash chain link */
+	ulong	refcount;	/* Number of links whose outgoing set holds this atom */
+	CogAtom	*hash;		/* Hash chain link (by id) */
 	Lock;			/* Atom lock */
 };
 
@@ -1139,21 +1154,22 @@ struct CogAtomSpace
 	Lock;			/* AtomSpace lock */
 };
 
-/* Cognitive system call numbers */
-enum
-{
-	COGTHINK = 90,		/* Perform cognitive operation */
-	COGWAIT = 91,		/* Wait for cognitive event */
-	COGINFER = 92,		/* Trigger inference */
-	COGFOCUS = 93,		/* Set attentional focus */
-	COGSPREAD = 94,		/* Spread activation */
-};
+/*
+ * Cognitive system call numbers (COGTHINK=90 .. COGSPREAD=94) are
+ * defined with the others in /sys/src/libc/9syscall/sys.h.
+ */
 
 /* Cognitive system call limits and defaults */
 enum
 {
-	MAXINFERATOMS	= 16,	/* Maximum atoms per PLN inference call */
+	MAXINFERATOMS	= 16,	/* Maximum atoms per TLN inference call (and results returned) */
 	FOCUSSTIAMOUNT	= 100,	/* Default STI boost when focusing on an atom */
+};
+
+/* TLN inference rules (cogtlninfer, coginfer syscall) */
+enum
+{
+	TlnDeduction	= 1,	/* A->B, B->C => A->C: AC[x,z] = sum_y AB[x,y] * BC[y,z] */
 };
 
 /* Cognitive VM opcodes */

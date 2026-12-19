@@ -24,6 +24,10 @@ link
 	netdevmedium
 
 misc
+	cogatom
+	cogmem
+	cogproc
+	syscog
 	uarti8250
 
 ip

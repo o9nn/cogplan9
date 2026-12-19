@@ -13,7 +13,7 @@ char *filenames[Nfile] = {
 	"ctl",
 	"atoms",
 	"query",
-	"pln",
+	"tln",
 	"ecan",
 	"stats",
 };
@@ -74,6 +74,7 @@ static char*
 writeatoms(Conv *c, char *data, int n)
 {
 	Term *t;
+	Atom *a;
 	char *p, *e, *rest;
 
 	bufadd(&c->pend, data, n);
@@ -97,7 +98,11 @@ writeatoms(Conv *c, char *data, int n)
 			bufreset(&c->pend);
 			return Esyntax;
 		}
-		printatom(&c->reply, addterm(c->sp, t), 1);
+		a = addterm(c->sp, t);
+		if(t->type == Tsetvalue)
+			printset(&c->reply, a, findterm(c->sp, t->kid[1]));
+		else
+			printatom(&c->reply, a);
 		bufadd(&c->reply, "\n", 1);
 		freeterm(t);
 	}
@@ -140,6 +145,10 @@ convwrite(Conv *c, char *data, int n)
 			e = "unknown request";
 		break;
 	case Fquery:
+		if(strncmp(p, "shape", 5) == 0 && (p[5] == 0 || p[5] == ' ' || p[5] == '\t')){
+			e = shapereq(p + 5, &c->reply);
+			break;
+		}
 		t = parse(&p);
 		if(t == nil || *skipws(p) != 0)
 			e = Esyntax;
@@ -147,8 +156,8 @@ convwrite(Conv *c, char *data, int n)
 			e = query(c->sp, t, &c->reply);
 		freeterm(t);
 		break;
-	case Fpln:
-		e = plnreq(c->sp, p, &c->reply);
+	case Ftln:
+		e = tlnreq(c->sp, p, &c->reply);
 		break;
 	case Fecan:
 		e = ecanreq(c->sp, p, &c->reply);
@@ -161,22 +170,21 @@ convwrite(Conv *c, char *data, int n)
 }
 
 /*
- * the atoms that are not implied by others: those no link holds
- * and those with a truth value.  written back, they rebuild the space.
+ * the atoms that no link holds, which imply the rest, and then the
+ * values.  written back, they rebuild the space.
  */
 static void
 dump(Space *sp, Buf *b)
 {
-	Atom *a;
 	int i;
 
-	for(i = 0; i < sp->natoms; i++){
-		a = sp->atoms[i];
-		if(a->nin > 0 && isdefault(a->tv))
-			continue;
-		printatom(b, a, 1);
-		bufadd(b, "\n", 1);
-	}
+	for(i = 0; i < sp->natoms; i++)
+		if(sp->atoms[i]->nin == 0){
+			printatom(b, sp->atoms[i]);
+			bufadd(b, "\n", 1);
+		}
+	for(i = 0; i < sp->natoms; i++)
+		printvalues(b, sp->atoms[i]);
 }
 
 /* make sure there is a reply to read */
@@ -192,10 +200,13 @@ convread(Conv *c)
 	sp = c->sp;
 	switch(c->file){
 	case Fctl:
-		bufprint(&c->reply, "opencog plan9 1\n");
+		bufprint(&c->reply, "opencog plan9 2\n");
 		break;
 	case Fatoms:
 		dump(sp, &c->reply);
+		break;
+	case Ftln:
+		rules(sp, &c->reply);
 		break;
 	case Fecan:
 		focus(sp, Focus, &c->reply);

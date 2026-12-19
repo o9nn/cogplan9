@@ -2,6 +2,7 @@
 dev
 	root
 	cons
+	cog		cogatom cogmem cogproc cogtensor cogvm syscog
 	arch
 	pnp		pci
 	env

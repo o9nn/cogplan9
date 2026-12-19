@@ -26,7 +26,7 @@ Traditional AI systems treat cognitive processing as applications running on top
 ├─────────────────────────────────┤
 │   Cognitive Kernel Services     │
 │   • AtomSpace (kernel data)     │
-│   • PLN Inference (syscalls)    │
+│   • TLN Inference (syscalls)    │
 │   • Attention (scheduler)       │
 │   • CogVM (cognitive processor) │
 ├─────────────────────────────────┤
@@ -45,7 +45,7 @@ Four new kernel modules make cognition a first-class citizen:
 Exposes cognitive operations through the device interface at `#Σ/`:
 
 - `/atomspace` - Kernel AtomSpace operations
-- `/pln` - PLN inference
+- `/tln` - TLN inference
 - `/ecan` - Attention allocation
 - `/cogvm` - Cognitive VM state
 - `/stats` - System statistics
@@ -61,7 +61,7 @@ A Dis VM-inspired cognitive processor that executes cognitive instructions:
 enum {
     COGcreate,   // Create atom (kernel operation)
     COGlink,     // Link atoms (kernel operation)
-    COGinfer,    // PLN inference (kernel operation)
+    COGinfer,    // TLN inference (kernel operation)
     COGfocus,    // Attention focus (kernel operation)
     COGspread,   // Spread activation (kernel operation)
     COGpattern,  // Pattern match (kernel operation)
@@ -111,8 +111,7 @@ struct CogAtom {
     int     type;         // Node or Link type
     char    name[256];    // Atom name
     CogAtom **outgoing;   // Links to other atoms
-    float   tvstrength;   // Truth value strength
-    float   tvconf;       // Truth value confidence
+    float   weight;       // TLN weight: entry in the relation tensor
     short   sti;          // Short-term importance
     short   lti;          // Long-term importance
 };
@@ -265,7 +264,7 @@ Shared intelligence across all processes.
 - ✅ Process extensions `cogproc.c` - Cognitive process management
 - ✅ Memory management `cogmem.c` - Attention-based allocation
 - ✅ Kernel AtomSpace - Global knowledge representation
-- ✅ Basic PLN inference at kernel level
+- ✅ Basic TLN inference at kernel level
 - ✅ ECAN attention allocation
 - ✅ Cognitive statistics and monitoring
 
@@ -357,7 +356,7 @@ main(void)
     int fd;
     char buf[256];
 
-    fd = open("#Σ/pln", ORDWR);
+    fd = open("#Σ/tln", ORDWR);
     
     // Perform deduction at kernel level
     // Given: atom1 -> atom2, atom2 -> atom3
@@ -531,7 +530,7 @@ This is not an AI system running on Plan 9. This is Plan 9 that **thinks**.
 
 ### OpenCog
 - "OpenCog: A Software Framework for Integrative AGI" - Goertzel et al.
-- "Probabilistic Logic Networks" - Goertzel et al.
+- "Tensor Logic: The Language of AI" - Domingos
 - "Engineering General Intelligence" - Goertzel & Pennachin
 
 ### Cognitive Architecture

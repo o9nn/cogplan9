@@ -160,7 +160,7 @@ main(void)
 	cogprocinit();		/* Cognitive process extensions */
 	cogvminit();		/* Cognitive Virtual Machine */
 	cogatomspaceinit();	/* Kernel AtomSpace */
-	cogplninit();		/* PLN inference engine */
+	cogtlninit();		/* TLN inference engine */
 	cogecaninit();		/* ECAN attention allocation */
 	cogtensorinit();	/* Tensor logic subsystem */
 	print("cognitive kernel initialized\n");

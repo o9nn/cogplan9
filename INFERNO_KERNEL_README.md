@@ -30,7 +30,7 @@ Problem: AI is an afterthought, not fundamental
 ├─────────────────────────────────┤
 │   COGNITIVE KERNEL SERVICES     │  ← Kernel
 │   • AtomSpace (global KB)       │
-│   • PLN Inference (syscalls)    │
+│   • TLN Inference (syscalls)    │
 │   • ECAN Attention (scheduler)  │
 │   • CogVM (cognitive processor) │
 ├─────────────────────────────────┤
@@ -77,7 +77,7 @@ Solution: Intelligence IS the operating system
 1. **`sys/src/9/port/devcog.c`** (531 lines)
    - Cognitive device driver exposing `#Σ/` device
    - Kernel AtomSpace with 1M atom capacity
-   - File interface: atomspace, pln, ecan, cogvm, stats, ctl
+   - File interface: atomspace, tln, ecan, cogvm, stats, ctl
    - Zero-copy access to kernel knowledge
 
 2. **`sys/src/9/port/cogvm.c`** (370 lines)
@@ -236,12 +236,12 @@ main(void)
 # Via device files
 echo 'create 1 cat' > '#Σ/atomspace'
 echo 'create 1 animal' > '#Σ/atomspace'
-echo 'deduction 1 2' > '#Σ/pln'
+echo 'deduction 1 2' > '#Σ/tln'
 
 # Via system calls (C code)
 ulong cat = cogthink(COGcreate, ConceptNode, 0, "cat");
 ulong animal = cogthink(COGcreate, ConceptNode, 0, "animal");
-ulong result = coginfer(PLNDeduction, (ulong[]){cat, animal}, 2);
+ulong result = coginfer(TlnDeduction, (ulong[]){cat, animal}, 2);
 ```
 
 ### Example 3: Attention-Based Priority
@@ -284,7 +284,7 @@ void consumer(void) {
 #Σ/
 ├── clone       - Allocate cognitive context
 ├── atomspace   - Kernel AtomSpace operations
-├── pln         - PLN inference
+├── tln         - TLN inference
 ├── ecan        - Attention allocation
 ├── cogvm       - Cognitive VM state
 ├── stats       - System statistics
@@ -314,8 +314,7 @@ struct CogAtom {
     int     type;       // Atom type
     char    name[256];  // Atom name
     CogAtom **outgoing; // Links
-    float   tvstrength; // Truth strength
-    float   tvconf;     // Truth confidence
+    float   weight;     // TLN weight
     short   sti;        // Short-term importance
     short   lti;        // Long-term importance
 };
@@ -473,7 +472,7 @@ Inherits Plan 9 Foundation license. See LICENSE file.
 - Plan 9 Kernel Programming Guide
 - Inferno Dis VM Specification
 - OpenCog AtomSpace Documentation
-- PLN (Probabilistic Logic Networks) Book
+- Tensor Logic (https://tensor-logic.org)
 
 ## Contact
 

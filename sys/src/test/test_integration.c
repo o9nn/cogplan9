@@ -51,7 +51,7 @@ TEST(plan9cog_init)
 
 	ASSERT_NOT_NULL(p9c);
 	ASSERT_NOT_NULL(p9c->atomspace);
-	ASSERT_NOT_NULL(p9c->pln);
+	ASSERT_NOT_NULL(p9c->tln);
 	ASSERT_EQ(p9c->initialized, 1);
 
 	plan9cogfree(p9c);
@@ -101,20 +101,18 @@ TEST(inference_pipeline)
 	Atom *dog_mam[2] = {dog, mammal};
 	Atom *link2 = linkcreate(p9c->atomspace, InheritanceLink, dog_mam, 2);
 
-	/* Set truth values */
-	TruthValue tv = {0.9, 0.95, 100};
-	atomsettruth(link1, tv);
-	atomsettruth(link2, tv);
+	/* Set link weights */
+	atomsetweight(link1, tlnweightkey(p9c->atomspace), 0.9);
+	atomsetweight(link2, tlnweightkey(p9c->atomspace), 0.9);
 
 	/* Run forward chaining */
-	int n;
-	Atom **results = plnforward(p9c->pln, dog, 10, &n);
+	int n = tlnforward(p9c->tln, 10);
 
-	ASSERT_NOT_NULL(results);
 	/* Should infer: Dog -> Animal */
-	ASSERT_GE(n, 0);
+	ASSERT_EQ(n, 1);
+	ASSERT_NOT_NULL(atomrelfindlink(p9c->atomspace, InheritanceLink, dog, animal));
+	ASSERT_NULL(atomrelfindlink(p9c->atomspace, InheritanceLink, animal, dog));
 
-	free(results);
 	plan9cogfree(p9c);
 }
 
@@ -257,12 +255,11 @@ TEST(fusion_reactor)
 	plan9cogfree(p9c);
 }
 
-/* ========== URE with PLN Tests ========== */
+/* ========== TLN Rule Tests ========== */
 
-TEST(ure_pln_integration)
+TEST(tln_rule_integration)
 {
 	Plan9Cog *p9c = plan9coginit();
-	UreChainer *ure = ureinit(p9c->atomspace, nil);
 
 	/* Create knowledge */
 	Atom *cat = atomcreate(p9c->atomspace, ConceptNode, "Cat");
@@ -275,18 +272,16 @@ TEST(ure_pln_integration)
 	Atom *link1 = linkcreate(p9c->atomspace, InheritanceLink, cat_feline, 2);
 	Atom *link2 = linkcreate(p9c->atomspace, InheritanceLink, feline_animal, 2);
 
-	TruthValue tv = {0.95, 0.9, 50};
-	atomsettruth(link1, tv);
-	atomsettruth(link2, tv);
+	atomsetweight(link1, tlnweightkey(p9c->atomspace), 0.95);
+	atomsetweight(link2, tlnweightkey(p9c->atomspace), 0.8);
 
-	/* Run URE chaining */
-	int n;
-	Atom **results = urechain(ure, cat, &n);
+	/* Similarity[x,z] = sum_y Inheritance[x,y] * Inheritance[y,z] */
+	ASSERT_NOT_NULL(tlnaddrule(p9c->tln, "inheritance-similarity",
+		SimilarityLink, InheritanceLink, InheritanceLink, TensorNoOp));
 
-	ASSERT_NOT_NULL(results);
-	free(results);
+	ASSERT_GE(tlnforward(p9c->tln, 1), 1);
+	ASSERT_FLOAT_EQ(tlnquery(p9c->tln, SimilarityLink, cat, animal), 0.95 * 0.8);
 
-	urefree(ure);
 	plan9cogfree(p9c);
 }
 
@@ -384,12 +379,17 @@ TEST(utility_cogatomstr)
 	plan9cogfree(p9c);
 }
 
-TEST(utility_cogtvstr)
+TEST(utility_cogvaluestr)
 {
-	TruthValue tv = {0.8, 0.9, 100};
-	char *str = cogtvstr(tv);
+	double v[2] = {0.5, 2.0};
+	Value *val = valuenew(v, 2);
+	char *str = cogvaluestr(val);
 
 	ASSERT_NOT_NULL(str);
+	ASSERT(strcmp(str, "(0.5 2)") == 0);
+	ASSERT(strcmp(cogvaluestr(nil), "nil") == 0);
+
+	valuefree(val);
 }
 
 TEST(utility_cogdebug)
@@ -406,8 +406,7 @@ TEST(edge_null_handling)
 	/* All these should not crash */
 	plan9cogfree(nil);
 	atomspacefree(nil);
-	plnfree(nil);
-	urefree(nil);
+	tlnfree(nil);
 	machspacefree(nil);
 	ecanfree(nil);
 	patternfree(nil);
@@ -460,8 +459,8 @@ main(int argc, char *argv[])
 	print("\nFusion Reactor Tests:\n");
 	RUN_TEST(fusion_reactor);
 
-	print("\nURE with PLN Tests:\n");
-	RUN_TEST(ure_pln_integration);
+	print("\nTLN Rule Tests:\n");
+	RUN_TEST(tln_rule_integration);
 
 	print("\nStress Tests:\n");
 	RUN_TEST(stress_many_atoms);
@@ -470,7 +469,7 @@ main(int argc, char *argv[])
 
 	print("\nUtility Function Tests:\n");
 	RUN_TEST(utility_cogatomstr);
-	RUN_TEST(utility_cogtvstr);
+	RUN_TEST(utility_cogvaluestr);
 	RUN_TEST(utility_cogdebug);
 
 	print("\nEdge Case Tests:\n");

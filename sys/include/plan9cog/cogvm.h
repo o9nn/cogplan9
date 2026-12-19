@@ -14,7 +14,7 @@ typedef struct CogMemory CogMemory;
 enum {
 	CogMemNormal = 0,	/* normal memory */
 	CogMemHypergraph = 1,	/* hypergraph memory for AtomSpace */
-	CogMemPattern = 2,	/* pattern memory for PLN */
+	CogMemPattern = 2,	/* pattern memory for TLN */
 	CogMemAttention = 4,	/* attention allocation memory (ECAN) */
 	CogMemShared = 8,	/* shared cognitive memory */
 	CogMemPersist = 16,	/* persistent cognitive memory */

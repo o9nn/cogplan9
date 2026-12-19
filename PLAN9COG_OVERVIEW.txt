@@ -14,7 +14,8 @@ SUMMARY
 
 Plan9Cog successfully integrates artificial general intelligence (AGI)
 capabilities into Plan 9 4th Edition, combining concepts from:
-  - OpenCog Collection (OCC): AtomSpace, PLN, ECAN
+  - OpenCog Collection (OCC): AtomSpace, ECAN
+  - Tensor Logic: TLN inference by tensor equations
   - HurdCog: Cognitive operating system concepts
   - Cognumach: Cognitive microkernel extensions
 
@@ -51,18 +52,18 @@ COMPONENTS
 HEADERS (4 files, /sys/include/):
   ✓ plan9cog.h              - Main system header
   ✓ plan9cog/atomspace.h    - Hypergraph knowledge representation
-  ✓ plan9cog/pln.h          - Probabilistic Logic Networks
+  ✓ plan9cog/tensorlogic.h  - Tensor Logic Networks
   ✓ plan9cog/cogvm.h        - Cognitive VM extensions
 
-LIBRARIES (3 libraries, 10 source files):
+LIBRARIES (3 libraries):
   ✓ libatomspace            - AtomSpace implementation
       atomspace.c           - Core operations (create/find/query)
       pattern.c             - Pattern matching engine
       serialize.c           - Import/export functionality
       
-  ✓ libpln                  - PLN inference engine
-      pln.c                 - Deduction, induction, abduction, revision
-      ure.c                 - Unified Rule Engine
+  ✓ libtensorlogic          - Tensors and TLN inference engine
+      atomrel.c             - AtomSpace <-> tensor bridge (link weights)
+      tln.c                 - Rules as tensor equations, forward chaining
       
   ✓ libplan9cog             - System integration
       plan9cog.c            - Main initialization and utilities
@@ -98,16 +99,16 @@ KEY FEATURES
 AtomSpace - Hypergraph Knowledge Representation:
   • Nodes: ConceptNode, PredicateNode, etc.
   • Links: InheritanceLink, SimilarityLink, etc.
-  • Truth Values: Probabilistic (strength, confidence, count)
+  • Values: Key -> vector-of-floats table on every atom
   • Attention Values: Economic importance (STI, LTI, VLTI)
   • Operations: Create, find, query, pattern match, serialize
 
-PLN - Probabilistic Logic Networks:
-  • Deduction: A→B, B→C ⇒ A→C
-  • Induction: A→B ⇒ B→A (with probability)
-  • Abduction: A→B, B→C ⇒ C→A (with probability)
-  • Revision: Combine multiple evidence sources
-  • Boolean: AND, OR, NOT with uncertainty
+TLN - Tensor Logic Networks:
+  • Relations: A link type is a tensor indexed by atoms
+  • Weights: One float per link, stored as a Value under a key atom
+  • Rules: Head[x,z] = f(sum_y Body0[x,y] * Body1[y,z])
+  • Nonlinearity f: step (Boolean), sigmoid (soft), none (raw sum)
+  • Forward chaining: Derived entries are written back as links
 
 ECAN - Economic Attention Network:
   • STI Management: Short-term importance allocation
@@ -141,8 +142,11 @@ Programming:
   
   Plan9Cog *p9c = plan9coginit();
   Atom *cat = atomcreate(p9c->atomspace, ConceptNode, "cat");
-  TruthValue tv = {0.9, 0.8, 10};
-  atomsettruth(cat, tv);
+  Atom *animal = atomcreate(p9c->atomspace, ConceptNode, "animal");
+  Atom *out[2] = {cat, animal};
+  Atom *link = linkcreate(p9c->atomspace, InheritanceLink, out, 2);
+  atomsetweight(link, tlnweightkey(p9c->atomspace), 0.9);
+  tlnforward(p9c->tln, 0);
   plan9cogfree(p9c);
 
 =============================================================================
@@ -156,7 +160,7 @@ Layer 3: Cognitive Services
   └─ cogfs (9P file server)
 
 Layer 2: Cognitive Libraries
-  └─ libatomspace, libpln, libplan9cog
+  └─ libatomspace, libtensorlogic, libplan9cog
 
 Layer 1: Cognitive Extensions
   └─ cogvm.h (memory management)
@@ -172,7 +176,7 @@ FILES BY LOCATION
 ├── plan9cog.h
 └── plan9cog/
     ├── atomspace.h
-    ├── pln.h
+    ├── tensorlogic.h
     └── cogvm.h
 
 /sys/src/
@@ -181,9 +185,9 @@ FILES BY LOCATION
 │   ├── pattern.c
 │   ├── serialize.c
 │   └── mkfile
-├── libpln/
-│   ├── pln.c
-│   ├── ure.c
+├── libtensorlogic/
+│   ├── atomrel.c
+│   ├── tln.c
 │   └── mkfile
 ├── libplan9cog/
 │   ├── plan9cog.c
@@ -224,7 +228,7 @@ BUILDING ON PLAN 9
 
 # Build libraries in order
 cd /sys/src/libatomspace && mk install
-cd /sys/src/libpln && mk install
+cd /sys/src/libtensorlogic && mk install
 cd /sys/src/libplan9cog && mk install
 
 # Build commands
@@ -278,11 +282,10 @@ AtomSpace:
   • Query: O(n) with predicate
   • Pattern match: O(n*m)
 
-PLN:
-  • Single rule: O(1)
-  • Forward chaining: O(r*d) where r=rules, d=depth
-  • Backward chaining: O(r*d)
-  • URE chaining: O(r*i) where i=iterations
+TLN:
+  • One rule (tensor join): O(n^3) where n=indexed atoms
+  • Forward chaining: O(r*s*n^3) where r=rules, s=steps
+  • Query: O(a) link lookup where a=atoms
 
 ECAN:
   • Update: O(n log n) for sorting
@@ -324,8 +327,11 @@ Plan 9:
 
 OpenCog:
   • Goertzel et al., "OpenCog Framework", AGI 2008
-  • Goertzel et al., "Probabilistic Logic Networks", Springer 2009
   • OpenCog: https://opencog.org
+
+Tensor Logic:
+  • Domingos, "Tensor Logic: The Language of AI", 2025
+  • https://tensor-logic.org
 
 Related Projects:
   • HurdCog: Cognitive OS on GNU Hurd

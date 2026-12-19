@@ -439,8 +439,9 @@ void*		cogallocatom(ulong, short);
 void*		cogalloclink(ulong, short);
 int		coggc(void);
 
-/* Kernel AtomSpace */
+/* Kernel AtomSpace (cogatom.c) */
 void		cogatomspaceinit(void);
+void		cogatomspacereset(void);
 CogAtomSpace*	cogatomspace(void);
 CogAtom*	cogcreate(int, char*);
 CogAtom*	coglink(int, CogAtom**, int);
@@ -448,18 +449,18 @@ CogAtom*	cogfind(ulong);
 CogAtom*	cogfindname(char*);
 void		cogdelete(CogAtom*);
 int		cogquery(int, CogAtom**, int);
+float		cogstrtof(char*);
 
-/* PLN Inference */
-void		cogplninit(void);
-int		cogplninfer(int, CogAtom**, int, CogAtom**);
-float		cogplndeduction(CogAtom*, CogAtom*);
-float		cogplninduction(CogAtom*, CogAtom*);
-float		cogplnrevision(float, float, float, float);
+/* TLN Inference (cogatom.c) */
+void		cogtlninit(void);
+int		cogtlninfer(int, CogAtom**, int, CogAtom**);
+float		cogtlnjoin(CogAtom*, CogAtom*);
+ulong		cogtlninferences(void);
 
-/* ECAN Attention */
+/* ECAN Attention (cogatom.c) */
 void		cogecaninit(void);
 void		cogecanupdate(void);
-void		cogecanspread(CogAtom*, short);
+int		cogecanspread(CogAtom*, short);
 void		cogecandecay(float);
 CogAtom**	cogecanfocus(int*);
 void		cogecanstimulate(CogAtom*, short);
@@ -478,13 +479,13 @@ void		cogtensordel(Tensor*);
 float		cogtensorgetf(Tensor*, int*);
 void		cogtensorsetf(Tensor*, int*, float);
 Tensor*		tensoreinsum(char*, Tensor**, int);
-float		tensortv(Tensor*, Tensor*);
+float		tensorweight(Tensor*, Tensor*);
 Tensor*		tensorembed(char*);
 Tensor*		tensorimply(Tensor*, Tensor*);
 float		tensordeduction(Tensor*, Tensor*);
 void		tensorsoftmax(Tensor*);
 Tensor*		tensorattention(Tensor*, Tensor*, Tensor*);
-void		tensor2tv(Tensor*, float*, float*);
+float		tensor2weight(Tensor*);
 void		cogtensorstats(int*, int*, ulong*);
 
 /* Cognitive Unit Tests */

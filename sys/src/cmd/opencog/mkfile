@@ -5,7 +5,8 @@ OFILES=\
 	atom.$O\
 	sexp.$O\
 	match.$O\
-	pln.$O\
+	tln.$O\
+	shape.$O\
 	ecan.$O\
 	conv.$O\
 

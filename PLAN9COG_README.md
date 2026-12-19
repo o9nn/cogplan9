@@ -7,9 +7,8 @@ Plan9Cog is an extension of Plan 9 4th Edition that integrates artificial genera
 ### Cognitive Computing Core
 
 - **AtomSpace**: Hypergraph-based knowledge representation system
-- **PLN (Probabilistic Logic Networks)**: Uncertain reasoning and inference
+- **TLN (Tensor Logic Networks)**: Inference by tensor equations over weighted links
 - **ECAN (Economic Attention Network)**: Resource allocation and attention management
-- **URE (Unified Rule Engine)**: Forward and backward chaining inference
 - **Pattern Matching**: Query and match complex graph patterns
 
 ### Distributed Cognitive Processing
@@ -35,7 +34,7 @@ Build all Plan9Cog components:
 cd /sys/src
 # Build libraries
 cd libatomspace && mk install && cd ..
-cd libpln && mk install && cd ..
+cd libtensorlogic && mk install && cd ..
 cd libplan9cog && mk install && cd ..
 
 # Build commands
@@ -81,8 +80,7 @@ void
 main(int argc, char **argv)
 {
     Plan9Cog *p9c;
-    Atom *cat, *animal, *inheritance;
-    TruthValue tv;
+    Atom *cat, *animal, *inheritance, *key;
     
     /* Initialize Plan9Cog system */
     p9c = plan9coginit();
@@ -96,15 +94,13 @@ main(int argc, char **argv)
     Atom *outgoing[2] = {cat, animal};
     inheritance = linkcreate(p9c->atomspace, InheritanceLink, outgoing, 2);
     
-    /* Assign truth value (90% strength, 80% confidence) */
-    tv.strength = 0.9;
-    tv.confidence = 0.8;
-    tv.count = 10;
-    atomsettruth(inheritance, tv);
+    /* Give the link a weight of 0.9 under the default TLN key */
+    key = tlnweightkey(p9c->atomspace);
+    atomsetweight(inheritance, key, 0.9);
     
     print("Created: %s with %s\n", 
           cogatomstr(inheritance), 
-          cogtvstr(atomgettruth(inheritance)));
+          cogvaluesstr(inheritance));
     
     /* Clean up */
     plan9cogfree(p9c);
@@ -116,7 +112,7 @@ Compile and link:
 
 ```bash
 8c -FTVw myprogram.c
-8l -o myprogram myprogram.8 -lplan9cog -lpln -latomspace
+8l -o myprogram myprogram.8 -lplan9cog -ltensorlogic -latomspace
 ```
 
 ## Architecture
@@ -126,10 +122,10 @@ Plan9Cog follows a layered architecture:
 ```
 ┌─────────────────────────────────────────────────┐
 │  AGI Research Platform                           │
-│  (URE, Pattern Mining, Cognitive Dashboard)     │
+│  (Tensor Logic, Pattern Mining, Dashboard)      │
 ├─────────────────────────────────────────────────┤
 │  Cognitive Services                              │
-│  (AtomSpace, PLN, ECAN, MachSpace, cogfs)       │
+│  (AtomSpace, TLN, ECAN, MachSpace, cogfs)       │
 ├─────────────────────────────────────────────────┤
 │  Plan9 Kernel with Cognitive Extensions          │
 │  (Cognitive VM, AtomSpace IPC, Memory Mgmt)     │
@@ -143,7 +139,7 @@ Plan9Cog follows a layered architecture:
 ### Libraries
 
 - **libatomspace** (`/sys/src/libatomspace`): Core AtomSpace implementation
-- **libpln** (`/sys/src/libpln`): Probabilistic Logic Networks
+- **libtensorlogic** (`/sys/src/libtensorlogic`): Tensors and Tensor Logic Networks
 - **libplan9cog** (`/sys/src/libplan9cog`): Main Plan9Cog library with ECAN, MachSpace, and system integration
 
 ### Commands
@@ -155,7 +151,7 @@ Plan9Cog follows a layered architecture:
 
 - `/sys/include/plan9cog.h` - Main Plan9Cog header
 - `/sys/include/plan9cog/atomspace.h` - AtomSpace API
-- `/sys/include/plan9cog/pln.h` - PLN API
+- `/sys/include/plan9cog/tensorlogic.h` - Tensor and TLN API
 - `/sys/include/plan9cog/cogvm.h` - Cognitive VM extensions
 
 ## Documentation
@@ -170,17 +166,17 @@ Plan9Cog follows a layered architecture:
 A hypergraph-based knowledge representation where:
 - **Nodes**: Represent concepts (ConceptNode, PredicateNode, etc.)
 - **Links**: Represent relationships (InheritanceLink, SimilarityLink, etc.)
-- **Truth Values**: Probabilistic strength and confidence
+- **Values**: A key -> vector-of-floats table on every atom
 - **Attention Values**: Short-term, long-term, and very-long-term importance
 
-### PLN (Probabilistic Logic Networks)
+### TLN (Tensor Logic Networks)
 
-Reasoning system for uncertain inference:
-- **Deduction**: A→B, B→C ⇒ A→C
-- **Induction**: A→B ⇒ B→A (with probability)
-- **Abduction**: A→B, B→C ⇒ C→A (with probability)
-- **Revision**: Combine evidence from multiple sources
-- **Boolean operations**: AND, OR, NOT with uncertainty
+Inference by tensor equations:
+- **Relations**: A link type is a tensor indexed by atoms; entry [i,j] is the weight of the link from atom i to atom j
+- **Weights**: One float per link, stored as a Value under a key atom; a link without one weighs 1
+- **Rules**: Head[x,z] = f(sum_y Body0[x,y] * Body1[y,z]), with f a step, a sigmoid or nothing
+- **Forward chaining**: Evaluate every rule and write each new entry back as a link
+- **Built-in rules**: Transitivity of InheritanceLink and ImplicationLink
 
 ### ECAN (Economic Attention Network)
 
@@ -204,14 +200,17 @@ cogctl atom create 1 'relation:knows'
 # Create EvaluationLink for "John knows Mary"
 ```
 
-### Uncertain Reasoning
+### Weighted Reasoning
 
-Perform probabilistic inference over uncertain knowledge:
+Derive new links from weighted ones by forward chaining:
 
 ```c
-/* Given: Cat→Animal (0.9, 0.8), Animal→LivingThing (0.95, 0.9) */
-/* Infer: Cat→LivingThing via deduction */
-result = plndeduction(cat_animal_tv, animal_living_tv);
+/* Given: Cat→Animal (0.9), Animal→LivingThing (0.95) */
+/* Derive: Cat→LivingThing by the transitivity rule */
+atomsetweight(cat_animal, key, 0.9);
+atomsetweight(animal_living, key, 0.95);
+n = tlnforward(p9c->tln, 0);
+w = tlnquery(p9c->tln, InheritanceLink, cat, living);
 ```
 
 ### Attention Management
@@ -236,7 +235,7 @@ machspaceconnect(ms, "cpu2");
 ## Performance
 
 - AtomSpace scales to millions of atoms
-- PLN inference complexity depends on rule depth
+- TLN forward chaining is one tensor join per rule and step
 - ECAN attention allocation is O(n log n) for sorting
 - Pattern matching uses efficient graph traversal
 - Thread-safe operations with fine-grained locking
@@ -263,7 +262,7 @@ machspaceconnect(ms, "cpu2");
 
 Plan9Cog is part of the broader AGI-OS project integrating cognitive computing into operating systems. Contributions welcome in:
 
-- Additional PLN formulas and rules
+- Additional TLN rules and nonlinearities
 - Pattern mining algorithms
 - Natural language integration
 - Performance optimization
@@ -285,7 +284,7 @@ Plan9Cog inherits the Plan 9 Foundation license. See LICENSE file.
 
 - Plan 9 Documentation: http://plan9.bell-labs.com/sys/doc/
 - OpenCog: https://opencog.org
-- PLN Book: "Probabilistic Logic Networks" by Goertzel et al.
+- Tensor Logic: https://tensor-logic.org
 - AtomSpace: OpenCog AtomSpace documentation
 
 ## Contact

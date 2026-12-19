@@ -24,9 +24,9 @@ plan9coginit(void)
 		return nil;
 	}
 	
-	/* Initialize PLN */
-	p9c->pln = plninit(p9c->atomspace);
-	if(p9c->pln == nil){
+	/* Initialize TLN */
+	p9c->tln = tlninit(p9c->atomspace);
+	if(p9c->tln == nil){
 		atomspacefree(p9c->atomspace);
 		free(p9c);
 		return nil;
@@ -49,8 +49,8 @@ plan9cogfree(Plan9Cog *p9c)
 	
 	lock(p9c);
 	
-	if(p9c->pln)
-		plnfree(p9c->pln);
+	if(p9c->tln)
+		tlnfree(p9c->tln);
 	
 	if(p9c->atomspace)
 		atomspacefree(p9c->atomspace);
@@ -84,8 +84,8 @@ coginfo(Plan9Cog *p9c, CogInfo *info)
 	strcpy(info->version, "Plan9Cog 0.1");
 	info->uptime = 0; /* TODO */
 	info->natoms = p9c->atomspace ? p9c->atomspace->natoms : 0;
-	info->nrules = p9c->pln ? p9c->pln->nrules : 0;
-	info->ninferences = 0; /* TODO */
+	info->nrules = p9c->tln ? p9c->tln->nrules : 0;
+	info->ninferences = p9c->tln ? p9c->tln->nderived : 0;
 	info->cogmem = 0; /* TODO */
 }
 
@@ -129,14 +129,56 @@ cogatomstr(Atom *a)
 	return buf;
 }
 
+/* Format a Value as "(v1 v2 ...)"; "nil" for no value */
 char*
-cogtvstr(TruthValue tv)
+cogvaluestr(Value *val)
 {
-	static char buf[128];
-	
-	snprint(buf, sizeof(buf), "TV(%.3f, %.3f, %ld)",
-		tv.strength, tv.confidence, tv.count);
-	
+	static char buf[256];
+	char *s, *e;
+	int i;
+
+	if(val == nil)
+		return "nil";
+
+	s = buf;
+	e = buf + sizeof(buf);
+	s = seprint(s, e, "(");
+	for(i = 0; i < val->n; i++)
+		s = seprint(s, e, i > 0 ? " %g" : "%g", val->v[i]);
+	seprint(s, e, ")");
+
+	return buf;
+}
+
+/* Format an atom's whole value table as "key=(v1 ...) key=(...)" */
+char*
+cogvaluesstr(Atom *a)
+{
+	static char buf[512];
+	AtomValue *v;
+	char *s, *e;
+	int i;
+
+	buf[0] = '\0';
+	if(a == nil)
+		return buf;
+
+	s = buf;
+	e = buf + sizeof(buf);
+	for(v = a->values; v != nil; v = v->next){
+		if(v->key == nil || v->val == nil)
+			continue;
+		if(s != buf)
+			s = seprint(s, e, " ");
+		if(v->key->name != nil)
+			s = seprint(s, e, "%s=(", v->key->name);
+		else
+			s = seprint(s, e, "#%ld=(", v->key->id);
+		for(i = 0; i < v->val->n; i++)
+			s = seprint(s, e, i > 0 ? " %g" : "%g", v->val->v[i]);
+		s = seprint(s, e, ")");
+	}
+
 	return buf;
 }
 

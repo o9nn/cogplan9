@@ -15,11 +15,12 @@
  * not an application layered on top of the kernel.
  *
  * Implementation Note:
- *   This is an initial implementation that establishes the syscall
- *   infrastructure and basic cognitive state management. Operation-
- *   specific arguments are extracted but not fully utilized in this
- *   phase. Future enhancements will add full operation dispatch to
- *   the kernel AtomSpace, PLN inference engine, and ECAN system.
+ *   These are the only definitions of the cognitive system calls;
+ *   they follow the systab convention long sysname(ulong *arg).
+ *   coginfer, cogfocus and cogspread act on the kernel AtomSpace
+ *   (cogatom.c).  cogthink and cogwait only track the calling
+ *   process's cognitive state so far: their operation-specific
+ *   arguments are not yet used.
  */
 
 #include	"u.h"
@@ -80,7 +81,7 @@ syscogthink(ulong *arg)
 	 * This tracks cognitive cycles and updates process state.
 	 * 
 	 * Future phases will add operation-specific logic using arg1, arg2,
-	 * and data to interact with kernel AtomSpace, PLN, and ECAN.
+	 * and data to interact with kernel AtomSpace, TLN, and ECAN.
 	 */
 	switch(op) {
 	case COGnop:
@@ -203,59 +204,74 @@ syscogwait(ulong *arg)
 /*
  * syscoginfer - trigger inference
  *
- * Performs PLN inference on the specified atoms.
+ * Applies a TLN rule (TlnDeduction) to the given atoms (links)
+ * through cogtlninfer: the derived links are found or created in
+ * the kernel AtomSpace and get their weights.
  *
  * Arguments:
  *   rule   - inference rule to apply
- *   atoms  - array of atom IDs
- *   natoms - number of atoms
+ *   atoms  - array of atom IDs (user memory)
+ *   natoms - number of atoms, 1..MAXINFERATOMS
  *
  * Returns:
- *   Number of inferences performed, -1 on error
+ *   ID of the first derived link, 0 if nothing was derived;
+ *   -1 with errstr set on error
  */
 long
 syscoginfer(ulong *arg)
 {
-	int rule;
-	ulong *atoms;
-	int natoms;
+	int rule, natoms, i, n;
+	ulong ids[MAXINFERATOMS];
+	CogAtom *in[MAXINFERATOMS], *res[MAXINFERATOMS];
 	CogProcExt *ce;
 
 	rule = arg[0];
-	atoms = (ulong*)arg[1];
 	natoms = arg[2];
-
-	USED(rule);
-	USED(atoms);
-	USED(natoms);
 
 	/* Get cognitive extension for current process */
 	ce = up->cogext;
 	if(ce == nil)
 		error("no cognitive extension");
 
-	/* Perform inference */
+	if(natoms <= 0 || natoms > MAXINFERATOMS)
+		error(Ebadarg);
+	validaddr(arg[1], natoms*sizeof(ulong), 0);
+	memmove(ids, (ulong*)arg[1], natoms*sizeof(ulong));
+
+	for(i = 0; i < natoms; i++){
+		in[i] = cogfind(ids[i]);
+		if(in[i] == nil)
+			error("atom not found");
+	}
+
+	n = cogtlninfer(rule, in, natoms, res);
+	if(n < 0)
+		error("inference failed");
+
+	/* Account the inference to the process */
 	coginfer(ce);
 
-	return 1;	/* One inference performed */
+	return n > 0 ? res[0]->id : 0;
 }
 
 /*
  * syscogfocus - set attentional focus
  *
- * Updates the attentional focus to the specified atom.
- * This affects cognitive scheduling and processing priority.
+ * Stimulates the atom by FOCUSSTIAMOUNT and makes it the
+ * process's focus atom.  This affects cognitive scheduling
+ * and processing priority.
  *
  * Arguments:
  *   atomid - atom ID to focus on
  *
  * Returns:
- *   0 on success, -1 on error
+ *   0 on success, -1 with errstr set on error
  */
 long
 syscogfocus(ulong *arg)
 {
 	ulong atomid;
+	CogAtom *a;
 	CogProcExt *ce;
 
 	atomid = arg[0];
@@ -265,13 +281,20 @@ syscogfocus(ulong *arg)
 	if(ce == nil)
 		error("no cognitive extension");
 
+	a = cogfind(atomid);
+	if(a == nil)
+		error("atom not found");
+	cogecanstimulate(a, FOCUSSTIAMOUNT);
+
 	/* Update process's focus atom */
 	lock(ce);
 	ce->atomid = atomid;
+	ce->focuses++;
 	/* Boost STI for focused processing */
-	ce->sti += 10;
-	if(ce->sti > 32767)
+	if(ce->sti > 32767 - 10)
 		ce->sti = 32767;
+	else
+		ce->sti += 10;
 	unlock(ce);
 
 	return 0;
@@ -280,32 +303,38 @@ syscogfocus(ulong *arg)
 /*
  * syscogspread - spread activation
  *
- * Spreads activation from one atom to connected atoms.
- * This implements ECAN's spreading activation mechanism.
+ * Spreads STI from one atom to the atoms it is linked with
+ * (cogecanspread).  This implements ECAN's spreading
+ * activation mechanism.
  *
  * Arguments:
  *   atomid - source atom ID
  *   amount - activation amount to spread
  *
  * Returns:
- *   Number of atoms affected, -1 on error
+ *   Number of atoms activated, -1 with errstr set on error
  */
 long
 syscogspread(ulong *arg)
 {
 	ulong atomid;
 	short amount;
+	int n;
+	CogAtom *a;
 	CogProcExt *ce;
 
 	atomid = arg[0];
 	amount = (short)arg[1];
 
-	USED(atomid);
-
 	/* Get cognitive extension for current process */
 	ce = up->cogext;
 	if(ce == nil)
 		error("no cognitive extension");
+
+	a = cogfind(atomid);
+	if(a == nil)
+		error("atom not found");
+	n = cogecanspread(a, amount);
 
 	/* Update attention values */
 	cogupdate(ce, amount, 0);
@@ -313,5 +342,5 @@ syscogspread(ulong *arg)
 	/* Count as cognitive cycle */
 	cogthink(ce);
 
-	return 1;	/* Simplified: one atom affected */
+	return n;
 }

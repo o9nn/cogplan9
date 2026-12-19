@@ -27,7 +27,7 @@ We have successfully implemented a **revolutionary approach to artificial genera
    - Cognitive device driver
    - Exposes `#Σ/` device interface
    - Kernel AtomSpace (1M atoms)
-   - PLN inference engine
+   - TLN inference engine
    - ECAN attention allocation
    - Statistics and control
 
@@ -142,7 +142,7 @@ We have successfully implemented a **revolutionary approach to artificial genera
 #Σ/                  ← Cognitive device (Σ = sigma)
 ├── clone            ← Allocate cognitive context
 ├── atomspace        ← Kernel AtomSpace operations
-├── pln              ← PLN inference engine
+├── tln              ← TLN inference engine
 ├── ecan             ← Attention allocation
 ├── cogvm            ← Cognitive VM state
 ├── stats            ← System statistics
@@ -172,8 +172,7 @@ struct CogAtom {
     int     type;        // Atom type
     char    name[256];   // Atom name
     CogAtom **outgoing;  // Links
-    float   tvstrength;  // Truth strength
-    float   tvconf;      // Truth confidence
+    float   weight;      // TLN weight
     short   sti;         // Short-term importance
     short   lti;         // Long-term importance
 };

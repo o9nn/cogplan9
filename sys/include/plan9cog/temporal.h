@@ -31,7 +31,7 @@ struct TemporalAtom {
 	Atom		*atom;		/* Base atom */
 	vlong		tstart;		/* Valid from (nsec) */
 	vlong		tend;		/* Valid until (0 = current) */
-	TruthValue	tvat;		/* Truth value at creation */
+	AtomValue	*valuesat;	/* Copy of the atom's values when recorded */
 	TemporalAtom	*prev;		/* Previous version */
 	TemporalAtom	*next;		/* Next version */
 };
@@ -90,7 +90,7 @@ void		temporalfree(TemporalSpace *ts);
 /* Time-aware atom operations */
 Atom*		temporalcreate(TemporalSpace *ts, int type, char *name);
 Atom*		temporalfindat(TemporalSpace *ts, ulong id, vlong time);
-TruthValue	temporaltvat(TemporalSpace *ts, Atom *a, vlong time);
+Value*		temporalvalueat(TemporalSpace *ts, Atom *a, Atom *key, vlong time);
 int		temporaldelete(TemporalSpace *ts, ulong id);
 
 /* History management */

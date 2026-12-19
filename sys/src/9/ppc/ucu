@@ -22,6 +22,10 @@ link
 	netdevmedium
 
 misc
+	cogatom
+	cogmem
+	cogproc
+	syscog
 	uartsaturn
 	saturntimer
 	msaturn

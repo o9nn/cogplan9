@@ -6,14 +6,14 @@ A unified, header-only C++11 library implementing all CogPy cognitive architectu
 
 | Module | Namespace | Description |
 |--------|-----------|-------------|
-| **core** | `cog` | AtomSpace, Atom, TruthValue, AttentionValue, Arena, Spinlock |
+| **core** | `cog` | AtomSpace, Atom, FloatValue, AttentionValue, Arena, Spinlock |
 | **plan9** | `cog::plan9` | Plan 9 cognitive OS — 9P2000 protocol, CogFS, MachSpace |
 | **pilot** | `cog::pilot` | Deep Tree Echo reservoir — A000081, B-Series, J-Surface, P-System, ESN |
 | **mach** | `cog::mach` | Mach microkernel cognitive — Q16.16 fixed-point, IPC, VM, kernel AtomSpace |
 | **lux** | `cog::lux` | Cognitive node graph — typed nodes/edges, BFS/DFS, PageRank, DOT export |
 | **glow** | `cog::glow` | Neural network compiler — graph IR, optimization passes, interpreter |
 | **gml** | `cog::gml` | Tensor library — N-dim tensors, Q4/Q8 quantization, Adam/L-BFGS |
-| **prime** | `cog::prime` | AGI architecture — cognitive cycle, PLN, pattern matching, memory systems |
+| **prime** | `cog::prime` | AGI architecture — cognitive cycle, inference, pattern matching, memory systems |
 | **webvm** | `cog::webvm` | Web AtomSpace VM — S-expression parser, Scheme REPL, JSON serialization |
 
 ## Quick Start

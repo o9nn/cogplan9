@@ -27,7 +27,7 @@ Problems:
 Our revolutionary approach makes intelligence **part of** the operating system:
 
 ```
-Applications  →  Cognitive Kernel (AtomSpace, PLN, ECAN, CogVM)  →  Hardware
+Applications  →  Cognitive Kernel (AtomSpace, TLN, ECAN, CogVM)  →  Hardware
 ```
 
 Benefits:
@@ -45,7 +45,7 @@ Benefits:
    - Exposes kernel AtomSpace via `#Σ/` device
    - Supports 1 million atoms in kernel memory
    - Zero-copy access to knowledge
-   - Files: atomspace, pln, ecan, cogvm, stats, ctl
+   - Files: atomspace, tln, ecan, cogvm, stats, ctl
 
 2. **cogvm.c (370 lines)** - Cognitive Virtual Machine
    - 11 cognitive instructions (create, link, infer, focus, spread, etc.)
@@ -194,7 +194,7 @@ We apply the same philosophy to cognition:
 #Σ/                      ← Cognitive device (Σ = sigma, symbol of thinking)
 ├── clone                ← Allocate cognitive context
 ├── atomspace            ← Kernel AtomSpace
-├── pln                  ← PLN inference
+├── tln                  ← TLN inference
 ├── ecan                 ← Attention allocation
 ├── cogvm                ← Cognitive VM state
 ├── stats                ← Statistics
@@ -228,8 +228,7 @@ struct CogAtom {
     int     type;        // Atom type (node/link)
     char    name[256];   // Atom name
     CogAtom **outgoing;  // Links to other atoms
-    float   tvstrength;  // Truth value strength
-    float   tvconf;      // Truth value confidence
+    float   weight;      // TLN weight: entry in the relation tensor
     short   sti;         // Short-term importance
     short   lti;         // Long-term importance
 };
@@ -285,7 +284,7 @@ main(void)
     close(fd);
     
     // Perform inference in kernel
-    fd = open("#Σ/pln", ORDWR);
+    fd = open("#Σ/tln", ORDWR);
     write(fd, "deduction 1 2", 13);
     close(fd);
     
@@ -502,7 +501,7 @@ This changes how we think about operating systems, artificial intelligence, and 
 2. "The Inferno Operating System" - Lucent Bell Labs  
 3. "Plan 9 from Bell Labs" - Pike, Presotto, Thompson, Trickey
 4. "OpenCog: A Software Framework for AGI" - Goertzel et al.
-5. "Probabilistic Logic Networks" - Goertzel et al.
+5. "Tensor Logic: The Language of AI" - Domingos
 6. "The CogPrime Architecture for AGI" - Goertzel
 7. "Economic Attention Networks" - Goertzel & Pennachin
 

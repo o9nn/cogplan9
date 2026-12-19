@@ -1,6 +1,6 @@
 opencog for Plan 9
 
-A small AtomSpace with pattern matching, PLN-style inference and
+A small AtomSpace with pattern matching, tensor-logic inference and
 ECAN-style attention, served as files over 9P.  It is one of two
 implementations of the same interface:
 
@@ -11,8 +11,8 @@ Both serve the same files and give the same replies to the same
 requests, byte for byte, so either system can mount the other's
 space, and a dump of one can be copied into the other.
 
-It is self-contained: it does not use libatomspace, libpln or
-libplan9cog, and it is a user program, not part of the kernel.
+It is self-contained: it does not use libatomspace, libtensorlogic
+or libplan9cog, and it is a user program, not part of the kernel.
 
 
 Building
@@ -40,14 +40,14 @@ cogsrv with no options posts `cog' for 9p(1), and -l serves the network:
 	echo '(Concept "cat")' | 9p write cog/atoms
 	9p -a 'tcp!127.0.0.1!5640' read stats
 Each 9p command opens the file afresh, so it cannot read the reply to
-a request it wrote; query, pln and ecan need a client that can mount,
+a request it wrote; query, tln and ecan need a client that can mount,
 such as Inferno's.
 
 cog writes a request to a file of a mounted space and prints the reply:
 
-	cog atoms '(Inheritance (Concept "cat") (Concept "animal") (stv 0.9 0.8))'
+	cog atoms '(Inheritance (Concept "cat") (Concept "animal"))'
 	cog query '(Inheritance $x (Concept "animal"))'
-	cog pln 'forward 3'
+	cog tln 'forward 3'
 	cog -f script
 
 
@@ -62,12 +62,22 @@ A node has a type and a quoted name (\" and \\ quote those characters);
 a link has a type and any number of atoms.  Types are any words.
 An atom exists once: writing it again denotes the same atom.
 
-An atom may carry a truth value, written last inside it:
+An atom may hold values: lists of numbers, each kept under a key,
+which is itself an atom.  A value is set by writing
 
-	(Concept "cat" (stv 0.9 0.8))
+	(SetValue (Concept "cat") (Predicate "colour") (FloatValue 0.2 0.5 1))
 
-The numbers are strength and confidence, each from 0 to 1.  An atom
-without one has (stv 1 0); confidence 0 means there is no evidence.
+where atoms are added.  A SetValue is not an atom: it adds the atom
+and the key if need be, puts the numbers on the atom under the key in
+place of any there, and stands for the atom.  (FloatValue) with no
+numbers removes the key from the atom.  A number has digits and may
+have a sign, a point and an exponent; it is at most 1e15 in size and
+is printed to six places.  A SetValue may be written only by itself or
+as the rewrite of a Bind, and no atom has the type SetValue or
+FloatValue.
+
+There are no truth values.  Inference uses the weight, the value kept
+under the key (Predicate "weight"); see tln below.
 
 $x is short for (Variable "$x").
 
@@ -80,12 +90,13 @@ an error.  Reading a file that has not been written gives the
 default contents described below.
 
 atoms
-	Write: atoms to add, any number, separated by white space.
-	An expression may be split across writes.  A truth value
-	given replaces the atom's.  Reply: each atom added, one a line.
-	Read: the space as text: every atom that no link holds or
-	that has a truth value, in order of creation.  Written to the
-	atoms file of an empty space it rebuilds the space (but not
+	Write: atoms to add and values to set, any number, separated
+	by white space.  An expression may be split across writes.
+	Reply: each atom added, or the SetValue as it took effect, one
+	a line.
+	Read: the space as text: every atom that no link holds, in
+	order of creation, then every value as a SetValue.  Written to
+	the atoms file of an empty space it rebuilds the space (but not
 	the attention of its atoms).
 
 query
@@ -95,32 +106,104 @@ query
 	order of first appearance:
 		$x=(Concept "cat") $y=(Concept "animal")
 	For a pattern without variables the reply is the atom itself,
-	with its truth value, if it exists.
+	if it exists, and then its values, each as a SetValue.
 
 	(Bind pattern rewrite) adds, for each solution, the atom made
 	by filling the variables of the rewrite.  Reply: the atoms made.
+	The rewrite may be a SetValue, to give each of them a value;
+	the reply is then each SetValue as it took effect.
 
-pln
+	An atom that holds a variable is a pattern, as in a rule, and
+	no pattern matches it.
+
+	shape expression
+		Reply: the Matula numbers of the expression's shape.
+		The expression need not be in the space, and nothing is
+		added.  An expression is a rooted tree: a node is a leaf
+		and a link the parent of its parts, whose order is not
+		counted.  A leaf has number 1, and a tree whose root has
+		subtrees numbered m1 ... mk has p(m1) ... p(mk), where
+		p(m) is the m'th prime.  Each number names one unordered
+		rooted tree, and so one elementary differential of an ODE.
+			matula 38
+			free 24
+			rootings 4
+		matula is the number of the expression as it is rooted;
+		free is the least number over all the ways of rooting the
+		same tree, which stands for the free tree; rootings is
+		how many different numbers those ways give, which is the
+		number of orbits of the vertices under the free tree's
+		symmetries.  An expression of more than 1000 vertices, or
+		one of whose rootings has a number of 2^63 or more, is
+		refused as too large.
+
+tln
+	Inference by tensor logic.  Every atom has a weight: the
+	numbers it holds under (Predicate "weight") or, if it holds
+	none, 1 for a link and 0 for a node.  A link states something,
+	and holds unless it is given a lesser weight; a node only names
+	something.  An atom that is not in the space weighs 0.  The
+	links of one type are thus a tensor, indexed by the atoms they
+	join, and the weights of the atoms are a vector.  Weights are
+	meant to lie between 0 and 1.
+
+	A weight may be several numbers, its channels.  Weights are
+	multiplied, added and compared channel by channel, and a weight
+	of one number applies to every channel of another.  Weights of
+	different lengths, neither of them 1, do not combine: a way of
+	filling a rule's variables that brings two together is passed
+	over, and a head keeps a weight that the rule's cannot be
+	compared with.
+
+	A rule is an atom, added like any other:
+		(Rule head clause ...)
+	It is a tensor equation.  For each way of filling its variables
+	so that every clause is an atom of the space, the weights of
+	the clauses are multiplied; the products are summed over the
+	variables that the head does not mention; and the sum, kept
+	between 0 and 1, is the weight of the head, which is added to
+	the space if it is not there.  A clause that is just a variable
+	stands for the weight of the atom the other clauses bind it to.
+		(Rule (Inheritance $x $z) (Inheritance $x $y) (Inheritance $y $z))
+	is Inheritance[x,z] = Inheritance[x,y] Inheritance[y,z], which
+	is deduction, and
+		(Rule $y $x (Implication $x $y))
+	is w[y] = w[x] Implication[x,y], which is modus ponens.
+	A rule needs a head and at least one clause that is not just a
+	variable, and every variable of the head and of the clauses
+	that are just variables must appear in the other clauses.
+	A product that is all zeros supports nothing and is left out.
+
+		(MaxRule head clause ...)
+	is a rule that takes, in place of the sum, the one product
+	whose last number is greatest, the first such if several are
+	equal; a product whose last number is 0 is left out.  With
+	weights of a strength and a confidence this is PLN: a
+	conclusion has the product of the strengths and of the
+	confidences of its premises, and of several conclusions the
+	best founded is kept.
+
 	forward [n]
-		Run up to n rounds (default 1) of forward chaining,
-		stopping early when a round changes nothing.  Two rules
-		are applied to the atoms that have confidence above 0:
-		deduction, on pairs of Inheritance or of Implication links
-		A->B, B->C, giving A->C; and modus ponens, on A and
-		(Implication A B), giving B.  A conclusion is kept only if
-		its confidence is greater than what the atom already has.
-		Reply: the atoms whose truth value changed.
-	revise atom
-		The atom must exist and be written with a truth value.
-		Merge that value into the atom's as independent evidence.
-		Reply: the atom.
+		Run up to n rounds (default 1), stopping early when a
+		round changes nothing.  A round applies every rule, in
+		order of creation, each to the space the last left.  A
+		head takes the weight a rule gives it only if that
+		exceeds the weight it has, so weights only rise and
+		repeated rounds approach a fixed point from below.
+		A Rule raises each channel that it exceeds; a MaxRule
+		replaces the whole weight if it exceeds the last number.
+		Reply: for each atom whose weight changed, the SetValue
+		that gives its weight now.  A rule that cannot be
+		applied fails the request before anything changes.
+	Read: the rules, one a line.
 
-	Deduction gives strength sAB*sBC + (1-sAB)*(sC - sB*sBC)/(1-sB)
-	when B and C have confidence above 0 and sB < 1, and sAB*sBC
-	otherwise, with confidence cAB*cBC.  Modus ponens gives
-	strength sA*sAB and confidence cA*cAB.  Revision weights each
-	strength by n = 800*c/(1-c) and gives confidence n/(n+800) for
-	the summed n.
+	With weights of 0 and 1 a Rule is Datalog.  Several derivations
+	of one atom add, so two each of weight 0.6 give 1: under a Rule
+	a weight records how much supports an atom, not a probability.
+	A MaxRule gives PLN's deduction, in its form without term
+	probabilities, and modus ponens.  PLN's revision is not here:
+	it is the sum of two weights when each is written as counts of
+	favourable and of all observations, which a Rule adds.
 
 ecan
 	Attention is a currency.  10000 units are shared between a
@@ -153,11 +236,12 @@ ctl
 Limits
 
 What is here is a small part of OpenCog.  There is no deletion of
-single atoms, no typed variables, no backward chaining, no rules
-beyond the three above, no long-term importance or forgetting, and
-no persistence other than saving the text of the atoms file.
+single atoms, no typed variables, no backward chaining, no values
+other than numbers, no long-term importance or forgetting, and no
+persistence other than saving the text of the atoms file.
 Matching tries every atom against every clause, so a query costs
-(number of atoms) to the power (number of clauses).
+(number of atoms) to the power (number of clauses), and so does
+a round of a rule.
 
 
 Files
@@ -166,7 +250,8 @@ Files
 	atom.c		the space: atoms held once, by hash
 	sexp.c		reading and printing atoms
 	match.c		pattern matching
-	pln.c		inference
+	tln.c		inference
+	shape.c		Matula numbers
 	ecan.c		attention
 	conv.c		requests and replies; the script runner
 	cogsrv.c	the 9P server

@@ -9,7 +9,9 @@ OFILES=\
 	embedding.$O\
 	kernel.$O\
 	graphmodel.$O\
-	plnintegration.$O\
+	atomrel.$O\
+	tln.$O\
 
-HFILES=/sys/include/plan9cog/tensorlogic.h
+HFILES=/sys/include/plan9cog/tensorlogic.h\
+	/sys/include/plan9cog/atomspace.h
 

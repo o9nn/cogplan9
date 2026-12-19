@@ -17,28 +17,10 @@
 #include	"fns.h"
 #include	"../port/error.h"
 
-/* Cognitive Memory Block */
-typedef struct CogMemBlock CogMemBlock;
-struct CogMemBlock {
-	void	*addr;		/* Memory address */
-	ulong	size;		/* Block size */
-	short	sti;		/* Importance for retention */
-	short	lti;		/* Long-term value */
-	int	type;		/* Memory type */
-	ulong	lastaccess;	/* Last access time */
-	CogMemBlock *next;	/* Next in list */
-	Lock;
-};
-
-/* Memory types */
-enum {
-	MemAtom = 1,		/* AtomSpace atom */
-	MemLink,		/* AtomSpace link */
-	MemPattern,		/* Pattern memory */
-	MemInference,		/* Inference result */
-	MemAttention,		/* Attention allocation */
-	MemGeneral,		/* General cognitive memory */
-};
+/*
+ * CogMemBlock and the memory types CogMemGeneral .. CogMemInference
+ * are in portdat.h.
+ */
 
 /* Cognitive Memory Pool */
 typedef struct CogMemPool CogMemPool;
@@ -53,6 +35,8 @@ struct CogMemPool {
 };
 
 static CogMemPool cogmempool;
+
+static int	reclaimlocked(ulong);
 
 /* Initialize cognitive memory system */
 void
@@ -78,7 +62,7 @@ cogalloc(ulong size, int type, short sti, short lti)
 	/* Check if we have memory budget */
 	if(cogmempool.totalmem + size > cogmempool.maxmem) {
 		/* Try to free low-importance memory */
-		cogreclaim(size);
+		reclaimlocked(size);
 		if(cogmempool.totalmem + size > cogmempool.maxmem) {
 			unlock(&cogmempool);
 			return nil;
@@ -171,9 +155,9 @@ cogmemupdate(void *addr, short sti, short lti)
 	unlock(&cogmempool);
 }
 
-/* Reclaim low-importance memory */
-int
-cogreclaim(ulong needed)
+/* Reclaim low-importance memory; call with cogmempool locked */
+static int
+reclaimlocked(ulong needed)
 {
 	CogMemBlock *block, *victim, *prev, *vprev;
 	int minscore, score;
@@ -223,6 +207,21 @@ cogreclaim(ulong needed)
 	}
 	
 	return reclaimed >= needed ? 0 : -1;
+}
+
+/*
+ * Reclaim at least needed bytes of the least important blocks.
+ * The blocks are freed: whoever allocated them must no longer use them.
+ */
+int
+cogreclaim(ulong needed)
+{
+	int r;
+
+	lock(&cogmempool);
+	r = reclaimlocked(needed);
+	unlock(&cogmempool);
+	return r;
 }
 
 /* Decay memory importance over time */
@@ -278,28 +277,28 @@ cogmemfind(int type)
 void*
 cogallocatom(ulong size, short sti)
 {
-	return cogalloc(size, MemAtom, sti, sti/2);
+	return cogalloc(size, CogMemAtom, sti, sti/2);
 }
 
 /* Allocate link memory */
 void*
 cogalloclink(ulong size, short sti)
 {
-	return cogalloc(size, MemLink, sti, sti/2);
+	return cogalloc(size, CogMemLink, sti, sti/2);
 }
 
 /* Allocate pattern memory */
 void*
 cogallocpattern(ulong size)
 {
-	return cogalloc(size, MemPattern, 50, 100);
+	return cogalloc(size, CogMemPattern, 50, 100);
 }
 
 /* Allocate inference result memory */
 void*
 cogallocinfer(ulong size)
 {
-	return cogalloc(size, MemInference, 100, 20);
+	return cogalloc(size, CogMemInference, 100, 20);
 }
 
 /* Promote memory importance */

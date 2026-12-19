@@ -326,57 +326,177 @@ TEST(atom_delete_multiple)
 	atomspacefree(as);
 }
 
-/* ========== Truth Value Tests ========== */
+/* ========== Value Tests ========== */
 
-TEST(truth_value_default)
+TEST(value_new)
+{
+	double v[3] = {1.0, 2.5, -3.0};
+	Value *val = valuenew(v, 3);
+
+	ASSERT_NOT_NULL(val);
+	ASSERT_EQ(val->n, 3);
+	ASSERT(val->v != v);	/* a copy */
+	ASSERT_EQ(val->v[0], 1.0);
+	ASSERT_EQ(val->v[1], 2.5);
+	ASSERT_EQ(val->v[2], -3.0);
+
+	valuefree(val);
+	valuefree(nil);
+}
+
+TEST(value_default_none)
 {
 	AtomSpace *as = atomspacecreate();
 	Atom *a = atomcreate(as, ConceptNode, "test");
-	TruthValue tv = atomgettruth(a);
+	Atom *key = atomcreate(as, PredicateNode, "key");
 
-	ASSERT_EQ(tv.strength, 0.5);
-	ASSERT_EQ(tv.confidence, 0.0);
-	ASSERT_EQ(tv.count, 0);
+	ASSERT_NULL(a->values);
+	ASSERT_NULL(atomgetvalue(a, key));
 
 	atomspacefree(as);
 }
 
-TEST(truth_value_set_get)
+TEST(value_set_get)
 {
 	AtomSpace *as = atomspacecreate();
 	Atom *a = atomcreate(as, ConceptNode, "test");
+	Atom *key = atomcreate(as, PredicateNode, "key");
+	double v[2] = {0.8, 100.0};
+	Value *val = valuenew(v, 2);
+	Value *got;
 
-	TruthValue tv;
-	tv.strength = 0.8;
-	tv.confidence = 0.9;
-	tv.count = 100;
+	ASSERT_EQ(atomsetvalue(a, key, val), 0);
+	got = atomgetvalue(a, key);
 
-	atomsettruth(a, tv);
-	TruthValue result = atomgettruth(a);
+	ASSERT_NOT_NULL(got);
+	ASSERT(got != val);	/* the atom keeps its own copy */
+	ASSERT_EQ(got->n, 2);
+	ASSERT_EQ(got->v[0], 0.8);
+	ASSERT_EQ(got->v[1], 100.0);
 
-	ASSERT_EQ(result.strength, 0.8);
-	ASSERT_EQ(result.confidence, 0.9);
-	ASSERT_EQ(result.count, 100);
+	valuefree(val);
+	atomspacefree(as);
+}
+
+TEST(value_many_keys)
+{
+	AtomSpace *as = atomspacecreate();
+	Atom *a = atomcreate(as, ConceptNode, "test");
+	Atom *k1 = atomcreate(as, PredicateNode, "k1");
+	Atom *k2 = atomcreate(as, PredicateNode, "k2");
+	double x = 1.0, y = 2.0, z = 3.0;
+	Value *vx = valuenew(&x, 1);
+	Value *vy = valuenew(&y, 1);
+	Value *vz = valuenew(&z, 1);
+
+	atomsetvalue(a, k1, vx);
+	atomsetvalue(a, k2, vy);
+	ASSERT_EQ(atomgetvalue(a, k1)->v[0], 1.0);
+	ASSERT_EQ(atomgetvalue(a, k2)->v[0], 2.0);
+
+	/* setting a key again replaces its value */
+	atomsetvalue(a, k1, vz);
+	ASSERT_EQ(atomgetvalue(a, k1)->v[0], 3.0);
+	ASSERT_EQ(atomgetvalue(a, k2)->v[0], 2.0);
+
+	valuefree(vx);
+	valuefree(vy);
+	valuefree(vz);
+	atomspacefree(as);
+}
+
+TEST(value_remove)
+{
+	AtomSpace *as = atomspacecreate();
+	Atom *a = atomcreate(as, ConceptNode, "test");
+	Atom *key = atomcreate(as, PredicateNode, "key");
+	double x = 1.0;
+	Value *val = valuenew(&x, 1);
+
+	atomsetvalue(a, key, val);
+	ASSERT_NOT_NULL(atomgetvalue(a, key));
+
+	/* a nil value removes the key */
+	ASSERT_EQ(atomsetvalue(a, key, nil), 0);
+	ASSERT_NULL(atomgetvalue(a, key));
+	ASSERT_NULL(a->values);
+
+	valuefree(val);
+	atomspacefree(as);
+}
+
+TEST(value_key_deleted)
+{
+	AtomSpace *as = atomspacecreate();
+	Atom *a = atomcreate(as, ConceptNode, "test");
+	Atom *key = atomcreate(as, PredicateNode, "key");
+	double x = 1.0;
+	Value *val = valuenew(&x, 1);
+
+	atomsetvalue(a, key, val);
+	valuefree(val);
+
+	/* deleting the key atom drops the values stored under it */
+	atomdelete(as, key->id);
+	ASSERT_NULL(a->values);
 
 	atomspacefree(as);
 }
 
-TEST(truth_value_boundary)
+TEST(value_export_import)
 {
 	AtomSpace *as = atomspacecreate();
-	Atom *a = atomcreate(as, ConceptNode, "test");
+	AtomSpace *copy;
+	Atom *a = atomcreate(as, ConceptNode, "a");
+	Atom *b = atomcreate(as, ConceptNode, "b");
+	Atom *key = atomcreate(as, PredicateNode, "key");
+	Atom *out[2];
+	Atom *link;
+	double v[3] = {0.25, -1.5, 1e-9};
+	double w = 0.7;
+	Value *val;
+	Value *got;
+	int p[2];
 
-	TruthValue tv;
-	tv.strength = 0.0;
-	tv.confidence = 1.0;
-	tv.count = 0;
+	out[0] = a;
+	out[1] = b;
+	link = linkcreate(as, InheritanceLink, out, 2);
 
-	atomsettruth(a, tv);
-	TruthValue result = atomgettruth(a);
+	val = valuenew(v, 3);
+	atomsetvalue(a, key, val);
+	valuefree(val);
+	val = valuenew(&w, 1);
+	atomsetvalue(link, key, val);
+	valuefree(val);
 
-	ASSERT_EQ(result.strength, 0.0);
-	ASSERT_EQ(result.confidence, 1.0);
+	ASSERT(pipe(p) >= 0);
+	ASSERT_EQ(atomspaceexport(as, p[1]), 0);
+	close(p[1]);
+	copy = atomspaceimport(p[0]);
+	close(p[0]);
 
+	ASSERT_NOT_NULL(copy);
+	ASSERT_EQ(copy->natoms, 4);
+
+	/* atoms come back in the order written: nodes, then links */
+	ASSERT_STR_EQ(copy->atoms[0]->name, "a");
+	ASSERT_STR_EQ(copy->atoms[2]->name, "key");
+	got = atomgetvalue(copy->atoms[0], copy->atoms[2]);
+	ASSERT_NOT_NULL(got);
+	ASSERT_EQ(got->n, 3);
+	ASSERT_EQ(got->v[0], 0.25);
+	ASSERT_EQ(got->v[1], -1.5);
+	ASSERT_EQ(got->v[2], 1e-9);
+
+	ASSERT_EQ(copy->atoms[3]->type, InheritanceLink);
+	got = atomgetvalue(copy->atoms[3], copy->atoms[2]);
+	ASSERT_NOT_NULL(got);
+	ASSERT_EQ(got->n, 1);
+	ASSERT_EQ(got->v[0], 0.7);
+
+	ASSERT_NULL(atomgetvalue(copy->atoms[1], copy->atoms[2]));
+
+	atomspacefree(copy);
 	atomspacefree(as);
 }
 
@@ -619,10 +739,14 @@ main(int argc, char *argv[])
 	RUN_TEST(atom_delete_nonexistent);
 	RUN_TEST(atom_delete_multiple);
 
-	print("\nTruth Value Tests:\n");
-	RUN_TEST(truth_value_default);
-	RUN_TEST(truth_value_set_get);
-	RUN_TEST(truth_value_boundary);
+	print("\nValue Tests:\n");
+	RUN_TEST(value_new);
+	RUN_TEST(value_default_none);
+	RUN_TEST(value_set_get);
+	RUN_TEST(value_many_keys);
+	RUN_TEST(value_remove);
+	RUN_TEST(value_key_deleted);
+	RUN_TEST(value_export_import);
 
 	print("\nAttention Value Tests:\n");
 	RUN_TEST(attention_value_default);

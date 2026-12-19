@@ -245,6 +245,8 @@ tensorapply(Tensor *t, int nonlin)
 		return tensorsin(t);
 	case TensorCos:
 		return tensorcos(t);
+	case TensorClamp:
+		return tensorclamp(t);
 	default:
 		return tensorcopy(t);
 	}
@@ -505,5 +507,25 @@ tensorswish(Tensor *t)
 	for(i = 0; i < t->nelems; i++)
 		dst[i] = src[i] / (1.0 + exp(-src[i]));
 
+	return result;
+}
+
+/* Each element kept between 0 and 1: the cap on a sum of weights */
+Tensor*
+tensorclamp(Tensor *t)
+{
+	Tensor *result;
+	float *src, *dst;
+	ulong i;
+
+	if(t == nil || t->type != TensorFloat)
+		return nil;
+	result = tensorcopy(t);
+	if(result == nil)
+		return nil;
+	src = (float*)t->data;
+	dst = (float*)result->data;
+	for(i = 0; i < t->nelems; i++)
+		dst[i] = src[i] < 0.0 ? 0.0 : src[i] > 1.0 ? 1.0 : src[i];
 	return result;
 }

@@ -27,10 +27,10 @@ if(test -f /sys/include/plan9cog/atomspace.h) {
 	fail 'AtomSpace header missing'
 }
 
-if(test -f /sys/include/plan9cog/pln.h) {
-	pass 'PLN header exists'
+if(test -f /sys/include/plan9cog/tensorlogic.h) {
+	pass 'Tensor logic header exists'
 } else {
-	fail 'PLN header missing'
+	fail 'Tensor logic header missing'
 }
 
 if(test -f /sys/include/plan9cog/cogvm.h) {
@@ -49,10 +49,10 @@ if(test -d /sys/src/libatomspace) {
 	fail 'libatomspace directory missing'
 }
 
-if(test -d /sys/src/libpln) {
-	pass 'libpln directory exists'
+if(test -d /sys/src/libtensorlogic) {
+	pass 'libtensorlogic directory exists'
 } else {
-	fail 'libpln directory missing'
+	fail 'libtensorlogic directory missing'
 }
 
 if(test -d /sys/src/libplan9cog) {
@@ -109,10 +109,10 @@ if(test -f /sys/src/libatomspace/mkfile) {
 	fail 'libatomspace mkfile missing'
 }
 
-if(test -f /sys/src/libpln/mkfile) {
-	pass 'libpln mkfile exists'
+if(test -f /sys/src/libtensorlogic/mkfile) {
+	pass 'libtensorlogic mkfile exists'
 } else {
-	fail 'libpln mkfile missing'
+	fail 'libtensorlogic mkfile missing'
 }
 
 if(test -f /sys/src/libplan9cog/mkfile) {
@@ -137,16 +137,16 @@ if(test -f /sys/src/libatomspace/pattern.c) {
 	fail 'pattern.c missing'
 }
 
-if(test -f /sys/src/libpln/pln.c) {
-	pass 'pln.c exists'
+if(test -f /sys/src/libtensorlogic/tln.c) {
+	pass 'tln.c exists'
 } else {
-	fail 'pln.c missing'
+	fail 'tln.c missing'
 }
 
-if(test -f /sys/src/libpln/ure.c) {
-	pass 'ure.c exists'
+if(test -f /sys/src/libtensorlogic/atomrel.c) {
+	pass 'atomrel.c exists'
 } else {
-	fail 'ure.c missing'
+	fail 'atomrel.c missing'
 }
 
 if(test -f /sys/src/libplan9cog/plan9cog.c) {
@@ -173,7 +173,7 @@ echo ''
 echo 'Plan9Cog components are properly installed.'
 echo 'To build the libraries and commands, run:'
 echo '  cd /sys/src/libatomspace && mk install'
-echo '  cd /sys/src/libpln && mk install'
+echo '  cd /sys/src/libtensorlogic && mk install'
 echo '  cd /sys/src/libplan9cog && mk install'
 echo '  cd /sys/src/cmd/cogctl && mk install'
 echo '  cd /sys/src/cmd/cogfs && mk install'

@@ -24,6 +24,10 @@ link
 	loopbackmedium
 
 misc
+	cogatom
+	cogmem
+	cogproc
+	syscog
 	uartsmc
 	m8260
 

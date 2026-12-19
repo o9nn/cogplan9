@@ -299,6 +299,20 @@ TEST(embrel_assert)
 {
 	TensorEmbedding *emb = tensorembcreate(5, 4);
 	TensorEmbRel *rel = tensorembrelcreate("R", 2, emb);
+	int k, shape1[1] = {4};
+
+	/*
+	 * An embedded relation answers exactly when the embeddings are
+	 * orthonormal, so objects 0-3 are given the basis vectors; with
+	 * the random vectors tensorembcreate makes, a tuple never asserted
+	 * would score a little above or below 0.
+	 */
+	for(k = 0; k < 4; k++){
+		Tensor *e = tensorzeros(1, shape1);
+		((float*)e->data)[k] = 1.0;
+		tensorembset(emb, k, e);
+		tensorfree(e);
+	}
 
 	int indices1[2] = {0, 1};
 	int indices2[2] = {2, 3};

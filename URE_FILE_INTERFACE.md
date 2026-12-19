@@ -2,7 +2,7 @@
 
 ## Overview
 
-Sprint 3 enhances the Unified Rule Engine (URE) with a file-based interface for rule management and inference debugging. This makes PLN inference transparent, controllable, and debuggable through Plan 9's file interface.
+Sprint 3 enhances the Unified Rule Engine (URE) with a file-based interface for rule management and inference debugging. This makes TLN inference transparent, controllable, and debuggable through Plan 9's file interface.
 
 ## Architecture
 
@@ -241,9 +241,9 @@ recordstep(int infid, char *rule, ulong atomid)
 
 /* Complete inference */
 void
-completeinference(int infid, ulong result, float confidence)
+completeinference(int infid, ulong result, float weight)
 {
-	coginfcomplete(infid, result, confidence);
+	coginfcomplete(infid, result, weight);
 }
 ```
 
@@ -269,7 +269,7 @@ while(true) {
 }
 ```
 
-## Default PLN Rules
+## Default TLN Rules
 
 The system includes these default rules:
 
@@ -287,10 +287,6 @@ The system includes these default rules:
 ### Abduction Rules
 
 1. **Simple**: `Implication(A,B) & B => A [hypothesis]`
-
-### Revision Rules
-
-1. **TruthValue**: `Atom(A,TV1) & Atom(A,TV2) => Atom(A,Revised(TV1,TV2))`
 
 ## Performance Monitoring
 
@@ -326,12 +322,12 @@ cat /mnt/cog/inference/active | sort -n -k 7 | tail -1
 cat /mnt/cog/inference/active | sort -n -k 4 | tail -1
 ```
 
-## Integration with PLN
+## Integration with TLN
 
-The URE file interface integrates with the PLN inference engine:
+The URE file interface integrates with the TLN inference engine:
 
 ```c
-/* In PLN inference engine */
+/* In TLN inference engine */
 void
 applyrule(char *rulename, Atom *premise, Atom *conclusion)
 {
@@ -452,19 +448,18 @@ echo 'abort' > /mnt/cog/inference/43/ctl
 
 - `sys/src/9/port/devcogure.c` - URE file interface (400 lines)
 - `sys/src/9/port/devcoginf.c` - Inference debugging (500 lines)
-- Integration with `sys/src/libpln/ure.c`
+- Integration with `sys/src/libtensorlogic/tln.c`
 - Integration with `sys/src/cmd/cogfs/cogfs.c`
 
 ## See Also
 
-- `pln(3)` - PLN inference engine
-- `ure(3)` - Unified Rule Engine
+- `plan9cog(2)` - TLN inference engine
 - `cogfs(4)` - Cognitive file server
 - ROADMAP.md - Sprint 3 objectives
 
 ## References
 
-- Goertzel, B., et al. "Probabilistic Logic Networks"
+- Domingos, P. "Tensor Logic: The Language of AI"
 - Plan 9 from Bell Labs documentation
 - Plan9Cog Architecture Documentation
 

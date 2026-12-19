@@ -22,7 +22,7 @@ usage(void)
 	fprint(2, "usage: cogkernel [-t test] [-i]\n");
 	fprint(2, "  -t device     Test cognitive device\n");
 	fprint(2, "  -t atomspace  Test kernel AtomSpace\n");
-	fprint(2, "  -t inference  Test PLN inference\n");
+	fprint(2, "  -t inference  Test TLN inference\n");
 	fprint(2, "  -t attention  Test ECAN attention\n");
 	fprint(2, "  -t stats      Show statistics\n");
 	fprint(2, "  -i            Interactive mode\n");
@@ -151,12 +151,12 @@ testinference(void)
 	int fd;
 	char buf[256];
 
-	print("Test 3: Kernel PLN Inference\n");
+	print("Test 3: Kernel TLN Inference\n");
 	print("----------------------------\n");
 
-	fd = open("#Σ/pln", ORDWR);
+	fd = open("#Σ/tln", ORDWR);
 	if(fd < 0) {
-		print("FAIL: Cannot open PLN device: %r\n\n");
+		print("FAIL: Cannot open TLN device: %r\n\n");
 		return;
 	}
 
@@ -307,7 +307,7 @@ interactive(void)
 		}
 
 		if(strncmp(line, "infer ", 6) == 0) {
-			int pfd = open("#Σ/pln", ORDWR);
+			int pfd = open("#Σ/tln", ORDWR);
 			if(pfd >= 0) {
 				write(pfd, line + 6, strlen(line + 6));
 				print("Inference complete\n");

@@ -6,27 +6,12 @@
  * Pattern matching.  A pattern is an expression in which variables
  * stand for any atom; (And p1 p2 ...) asks for all of several
  * patterns at once.  Each way of filling the variables so that
- * every pattern is an atom of the space is a solution.
+ * every pattern is an atom of the space is a solution.  An atom that
+ * holds a variable is itself a pattern, as in a rule, and is passed over.
  *
  * (Bind pattern rewrite) adds, for each solution, the atom made by
  * filling the variables of the rewrite.
  */
-
-typedef struct Match Match;
-struct Match {
-	Space	*sp;
-	int	natoms;		/* atoms present when the search began */
-	Term	**clause;
-	int	nclause;
-	Atom	**found;	/* atom matched by each clause */
-	char	*var[Maxvar];
-	Atom	*val[Maxvar];
-	int	nvar;
-	Term	*rewrite;
-	Atom	**made;		/* atoms a Bind has produced */
-	int	nmade;
-	Buf	*out;
-};
 
 static int
 varindex(Match *m, char *name)
@@ -40,8 +25,8 @@ varindex(Match *m, char *name)
 }
 
 /* note the variables of t; with add unset, complain of unknown ones */
-static char*
-vars(Match *m, Term *t, int add)
+char*
+matchvars(Match *m, Term *t, int add)
 {
 	char *e;
 	int i;
@@ -57,7 +42,7 @@ vars(Match *m, Term *t, int add)
 		return nil;
 	}
 	for(i = 0; i < t->nkid; i++)
-		if((e = vars(m, t->kid[i], add)) != nil)
+		if((e = matchvars(m, t->kid[i], add)) != nil)
 			return e;
 	return nil;
 }
@@ -86,9 +71,9 @@ unify(Match *m, Term *t, Atom *a)
 	return 1;
 }
 
-/* the atom a rewrite denotes under the current bindings */
-static Atom*
-instance(Match *m, Term *t)
+/* the atom a term denotes under the current bindings, added if need be */
+Atom*
+matchinst(Match *m, Term *t)
 {
 	Atom *a, **out;
 	int i;
@@ -96,98 +81,138 @@ instance(Match *m, Term *t)
 	if(t->name != nil){
 		if(t->type == Tvariable)
 			return m->val[varindex(m, t->name)];
-		a = addnode(m->sp, t->type, t->name);
-	}else{
-		out = nil;
-		if(t->nkid > 0){
-			out = malloc(t->nkid * sizeof out[0]);
-			if(out == nil)
-				sysfatal("out of memory");
-		}
-		for(i = 0; i < t->nkid; i++)
-			out[i] = instance(m, t->kid[i]);
-		a = addlink(m->sp, t->type, out, t->nkid);
-		free(out);
+		return addnode(m->sp, t->type, t->name);
 	}
-	if(t->hastv)
-		a->tv = t->tv;
+	out = nil;
+	if(t->nkid > 0){
+		out = malloc(t->nkid * sizeof out[0]);
+		if(out == nil)
+			sysfatal("out of memory");
+	}
+	for(i = 0; i < t->nkid; i++)
+		out[i] = matchinst(m, t->kid[i]);
+	a = addlink(m->sp, t->type, out, t->nkid);
+	free(out);
 	return a;
-}
-
-static void
-solution(Match *m)
-{
-	Atom *a;
-	int i;
-
-	if(m->rewrite != nil){
-		a = instance(m, m->rewrite);
-		for(i = 0; i < m->nmade; i++)
-			if(m->made[i] == a)
-				return;
-		if(m->nmade % 64 == 0){
-			m->made = realloc(m->made, (m->nmade + 64) * sizeof m->made[0]);
-			if(m->made == nil)
-				sysfatal("out of memory");
-		}
-		m->made[m->nmade++] = a;
-		return;
-	}
-	if(m->nvar == 0){
-		for(i = 0; i < m->nclause; i++){
-			printatom(m->out, m->found[i], 1);
-			bufadd(m->out, "\n", 1);
-		}
-		return;
-	}
-	for(i = 0; i < m->nvar; i++){
-		if(i > 0)
-			bufadd(m->out, " ", 1);
-		bufprint(m->out, "%s=", m->var[i]);
-		printatom(m->out, m->val[i], 0);
-	}
-	bufadd(m->out, "\n", 1);
 }
 
 static void
 solve(Match *m, int c)
 {
-	Atom *save[Maxvar];
+	Atom *a, *save[Maxvar];
 	int i;
 
 	if(c == m->nclause){
-		solution(m);
+		m->each(m);
 		return;
 	}
 	memmove(save, m->val, sizeof save);
 	for(i = 0; i < m->natoms; i++){
-		if(unify(m, m->clause[c], m->sp->atoms[i])){
-			m->found[c] = m->sp->atoms[i];
+		a = m->sp->atoms[i];
+		if(a->hasvar)
+			continue;
+		if(unify(m, m->clause[c], a)){
+			m->found[c] = a;
 			solve(m, c + 1);
 		}
 		memmove(m->val, save, sizeof save);
 	}
 }
 
+/* call each for every solution among the atoms now in the space */
+void
+matchrun(Match *m)
+{
+	m->natoms = m->sp->natoms;
+	m->found = mallocz(m->nclause * sizeof m->found[0], 1);
+	if(m->found == nil)
+		sysfatal("out of memory");
+	solve(m, 0);
+	free(m->found);
+	m->found = nil;
+}
+
+typedef struct Query Query;
+struct Query {
+	Term	*rewrite;
+	Atom	**made;		/* atoms a Bind has produced */
+	Atom	**key;		/* and the key each was given a value under */
+	int	nmade;
+	Buf	*out;
+};
+
+static void
+solution(Match *m)
+{
+	Query *q;
+	Term *t;
+	Atom *a, *k;
+	int i;
+
+	q = m->aux;
+	if(q->rewrite != nil){
+		t = q->rewrite;
+		k = nil;
+		if(t->type == Tsetvalue){
+			a = matchinst(m, t->kid[0]);
+			k = matchinst(m, t->kid[1]);
+			setvalue(a, k, t->kid[2]->num, t->kid[2]->nnum);
+		}else
+			a = matchinst(m, t);
+		for(i = 0; i < q->nmade; i++)
+			if(q->made[i] == a && q->key[i] == k)
+				return;
+		if(q->nmade % 64 == 0){
+			q->made = realloc(q->made, (q->nmade + 64) * sizeof q->made[0]);
+			q->key = realloc(q->key, (q->nmade + 64) * sizeof q->key[0]);
+			if(q->made == nil || q->key == nil)
+				sysfatal("out of memory");
+		}
+		q->made[q->nmade] = a;
+		q->key[q->nmade++] = k;
+		return;
+	}
+	if(m->nvar == 0){
+		for(i = 0; i < m->nclause; i++){
+			printatom(q->out, m->found[i]);
+			bufadd(q->out, "\n", 1);
+			printvalues(q->out, m->found[i]);
+		}
+		return;
+	}
+	for(i = 0; i < m->nvar; i++){
+		if(i > 0)
+			bufadd(q->out, " ", 1);
+		bufprint(q->out, "%s=", m->var[i]);
+		printatom(q->out, m->val[i]);
+	}
+	bufadd(q->out, "\n", 1);
+}
+
 char*
 query(Space *sp, Term *t, Buf *out)
 {
 	Match m;
+	Query q;
 	Term *pat;
 	char *e;
 	int i;
 
 	memset(&m, 0, sizeof m);
+	memset(&q, 0, sizeof q);
 	m.sp = sp;
-	m.natoms = sp->natoms;
-	m.out = out;
+	m.each = solution;
+	m.aux = &q;
+	q.out = out;
 	pat = t;
 	if(t->type == Tbind && t->name == nil){
 		if(t->nkid != 2)
 			return "Bind needs a pattern and a rewrite";
 		pat = t->kid[0];
-		m.rewrite = t->kid[1];
+		q.rewrite = t->kid[1];
 	}
+	if(pat->type == Tsetvalue)
+		return "a pattern cannot set a value";
 	if(pat->type == Tand && pat->name == nil){
 		m.clause = pat->kid;
 		m.nclause = pat->nkid;
@@ -198,19 +223,19 @@ query(Space *sp, Term *t, Buf *out)
 	if(m.nclause == 0)
 		return "empty pattern";
 	for(i = 0; i < m.nclause; i++)
-		if((e = vars(&m, m.clause[i], 1)) != nil)
+		if((e = matchvars(&m, m.clause[i], 1)) != nil)
 			return e;
-	if(m.rewrite != nil && (e = vars(&m, m.rewrite, 0)) != nil)
+	if(q.rewrite != nil && (e = matchvars(&m, q.rewrite, 0)) != nil)
 		return e;
-	m.found = mallocz(m.nclause * sizeof m.found[0], 1);
-	if(m.found == nil)
-		sysfatal("out of memory");
-	solve(&m, 0);
-	for(i = 0; i < m.nmade; i++){
-		printatom(out, m.made[i], 1);
+	matchrun(&m);
+	for(i = 0; i < q.nmade; i++){
+		if(q.key[i] != nil)
+			printset(out, q.made[i], q.key[i]);
+		else
+			printatom(out, q.made[i]);
 		bufadd(out, "\n", 1);
 	}
-	free(m.found);
-	free(m.made);
+	free(q.made);
+	free(q.key);
 	return nil;
 }

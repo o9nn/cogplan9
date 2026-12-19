@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 //
 // Include this single header to access all modules:
-//   cog::core   — Shared types (Atom, AtomSpace, TruthValue, AttentionValue)
+//   cog::core   — Shared types (Atom, AtomSpace, FloatValue, AttentionValue)
 //   cog::plan9  — Plan 9 cognitive OS (9P protocol, CogFS, MachSpace)
 //   cog::pilot  — Deep Tree Echo Reservoir (A000081, B-Series, J-Surface, P-System)
 //   cog::mach   — Mach microkernel cognitive (fixed-point tensors, IPC, VM)

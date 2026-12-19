@@ -284,8 +284,7 @@ public:
         if (path.size() < 2) return false;
         // Writing to /nodes/<name> creates a ConceptNode
         if (path[0] == "nodes") {
-            as_.add_node(AtomType::CONCEPT_NODE, path[1],
-                        TruthValue(1.0f, 0.9f));
+            as_.add_node(AtomType::CONCEPT_NODE, path[1]);
             sync();
             return true;
         }

@@ -217,8 +217,6 @@ machspace9pfindremote(char *mountpt, ulong id)
 	Atom *a;
 	char *fields[16];
 	int nfields;
-	TruthValue tv;
-	AttentionValue av;
 
 	/* Read from remote atomctl: echo "find <id>" | rc */
 	snprint(path, sizeof(path), "%s/atoms", mountpt);
@@ -243,7 +241,7 @@ machspace9pfindremote(char *mountpt, ulong id)
 				ulong foundid = strtoul(fields[0], nil, 10);
 				if(foundid == id){
 					/* Found it - parse and create local copy */
-					/* Format: id type name strength confidence */
+					/* Format: id type name */
 					close(fd);
 					return nil; /* Would create atom here */
 				}
@@ -296,6 +294,57 @@ machspacefind(MachSpace *ms, ulong id)
 	return nil;
 }
 
+/*
+ * Internal: the atom of dst that stands for key, a key atom of
+ * another atomspace.  A named key missing from dst is created
+ * there; an unnamed one (a link used as a key) has no counterpart.
+ */
+static Atom*
+keyatom(AtomSpace *dst, Atom *key)
+{
+	Atom *a;
+	int i;
+
+	if(key == nil)
+		return nil;
+
+	a = atomfind(dst, key->id);
+	if(a != nil)
+		return a;
+	if(key->name == nil)
+		return nil;
+
+	lock(dst);
+	for(i = 0; i < dst->natoms; i++){
+		a = dst->atoms[i];
+		if(a != nil && a->name != nil && a->type == key->type &&
+		   strcmp(a->name, key->name) == 0){
+			unlock(dst);
+			return a;
+		}
+	}
+	unlock(dst);
+
+	return atomcreate(dst, key->type, key->name);
+}
+
+/*
+ * Internal: copy the values of src onto dst, an atom of the
+ * atomspace as.  A key dst already has keeps its value.
+ */
+static void
+copyvalues(AtomSpace *as, Atom *dst, Atom *src)
+{
+	AtomValue *e;
+	Atom *key;
+
+	for(e = src->values; e != nil; e = e->next){
+		key = keyatom(as, e->key);
+		if(key != nil && atomgetvalue(dst, key) == nil)
+			atomsetvalue(dst, key, e->val);
+	}
+}
+
 /* Internal: copy atom from source to destination atomspace */
 static Atom*
 copyatom(AtomSpace *dst, Atom *src)
@@ -303,7 +352,6 @@ copyatom(AtomSpace *dst, Atom *src)
 	Atom *copy;
 	Atom **outgoing;
 	int i;
-	TruthValue tv;
 	AttentionValue av;
 
 	if(src == nil)
@@ -332,42 +380,26 @@ copyatom(AtomSpace *dst, Atom *src)
 	if(copy == nil)
 		return nil;
 
-	/* Copy truth and attention values */
-	tv = atomgettruth(src);
-	atomsettruth(copy, tv);
+	/* Copy values and attention value */
+	copyvalues(dst, copy, src);
 	av = atomgetattention(src);
 	atomsetattention(copy, av);
 
 	return copy;
 }
 
-/* Internal: merge atom into destination, updating truth values */
+/*
+ * Internal: merge atom src into dst, an atom of the atomspace as.
+ * dst gains the values it lacks; where both carry a value under
+ * the same key, dst keeps its own.
+ */
 static void
-mergeatom(Atom *dst, Atom *src)
+mergeatom(AtomSpace *as, Atom *dst, Atom *src)
 {
-	TruthValue tvdst, tvsrc, tvmerged;
-
-	if(dst == nil || src == nil)
+	if(as == nil || dst == nil || src == nil)
 		return;
 
-	/* Merge truth values using PLN revision formula */
-	tvdst = atomgettruth(dst);
-	tvsrc = atomgettruth(src);
-
-	float wa = tvdst.confidence;
-	float wb = tvsrc.confidence;
-	float wtotal = wa + wb;
-
-	if(wtotal > 0){
-		tvmerged.strength = (tvdst.strength * wa + tvsrc.strength * wb) / wtotal;
-		tvmerged.confidence = wtotal / (wtotal + 1);
-	} else {
-		tvmerged.strength = (tvdst.strength + tvsrc.strength) / 2.0;
-		tvmerged.confidence = 0.0;
-	}
-	tvmerged.count = tvdst.count + tvsrc.count;
-
-	atomsettruth(dst, tvmerged);
+	copyvalues(as, dst, src);
 }
 
 /*
@@ -414,7 +446,7 @@ machspace9psyncremote(MachSpace *ms, int idx)
 			}
 
 			if(existing != nil){
-				mergeatom(existing, a);
+				mergeatom(ms->local, existing, a);
 			} else {
 				copyatom(ms->local, a);
 			}
@@ -465,8 +497,8 @@ machspacesync(MachSpace *ms)
 			/* Check if atom exists locally */
 			existing = atomfind(ms->local, remote->id);
 			if(existing != nil){
-				/* Merge truth values */
-				mergeatom(existing, remote);
+				/* Merge values */
+				mergeatom(ms->local, existing, remote);
 			} else {
 				/* Copy atom to local */
 				copyatom(ms->local, remote);
@@ -483,8 +515,8 @@ machspacesync(MachSpace *ms)
 			/* Check if atom exists in remote */
 			existing = atomfind(ms->remote[i], local->id);
 			if(existing != nil){
-				/* Merge truth values */
-				mergeatom(existing, local);
+				/* Merge values */
+				mergeatom(ms->remote[i], existing, local);
 			} else {
 				/* Copy atom to remote */
 				copyatom(ms->remote[i], local);

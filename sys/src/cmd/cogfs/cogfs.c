@@ -17,8 +17,8 @@ enum {
 	Qroot,
 	Qatoms,
 	Qatomctl,
-	Qpln,
-	Qplnctl,
+	Qtln,
+	Qtlnctl,
 	Qecan,
 	Qecanctl,
 	Qpattern,
@@ -98,8 +98,8 @@ fswrite(Req *r)
 		}
 		break;
 		
-	case Qplnctl:
-		/* PLN control operations */
+	case Qtlnctl:
+		/* TLN control operations */
 		r->ofcall.count = r->ifcall.count;
 		respond(r, nil);
 		break;
@@ -158,15 +158,15 @@ createfiles(File *root)
 	aux->qid = Qatomctl;
 	f = createfile(root, "atomctl", nil, 0666, aux);
 	
-	/* pln file */
+	/* tln file */
 	aux = mallocz(sizeof(Aux), 1);
-	aux->qid = Qpln;
-	f = createfile(root, "pln", nil, 0444, aux);
+	aux->qid = Qtln;
+	f = createfile(root, "tln", nil, 0444, aux);
 	
-	/* plnctl file */
+	/* tlnctl file */
 	aux = mallocz(sizeof(Aux), 1);
-	aux->qid = Qplnctl;
-	f = createfile(root, "plnctl", nil, 0666, aux);
+	aux->qid = Qtlnctl;
+	f = createfile(root, "tlnctl", nil, 0666, aux);
 	
 	/* ecan file */
 	aux = mallocz(sizeof(Aux), 1);

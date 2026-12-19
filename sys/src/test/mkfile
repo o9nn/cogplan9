@@ -2,9 +2,8 @@
 
 TARG=\
 	test_atomspace\
-	test_pln\
+	test_tln\
 	test_ecan\
-	test_ure\
 	test_machspace\
 	test_pattern\
 	test_integration\
@@ -18,7 +17,6 @@ TARG=\
 HFILES=\
 	/sys/include/plan9cog.h\
 	/sys/include/plan9cog/atomspace.h\
-	/sys/include/plan9cog/pln.h\
 	/sys/include/plan9cog/cogvm.h\
 	/sys/include/plan9cog/tensorlogic.h\
 
