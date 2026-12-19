@@ -205,7 +205,7 @@ struct AttentionValue {
   - cogatom.c: the one kernel AtomSpace (CogAtom/CogAtomSpace of portdat.h), TLN deduction and ECAN
   - pc/pc and the other pc confs: `cog` dev line with cogatom, cogmem, cogproc, cogtensor, cogvm and syscog
   - pc/pccog: a test kernel configuration with the cognitive subsystem; every other kernel configuration that builds proc.c also lists cogatom, cogmem, cogproc and syscog
-  - Built with the real Plan 9 toolchain (8c/8a/8l from Inferno's utils) and booted in QEMU by `tests/kernel-qemu/build-and-boot.sh`: the kernel prints "cognitive kernel initialized", and with SELFTEST=1 runs cogtest.c at boot (108 tests pass). Only pccog has been built; the other configurations need their full Plan 9 userland to build
+  - Built with the real Plan 9 toolchain (8c/8a/8l from Inferno's utils) and booted in QEMU by `tests/kernel-qemu/build-and-boot.sh`: the kernel prints "cognitive kernel initialized", and with SELFTEST=1 runs cogtest.c at boot (108 tests pass). All 22 kernel configurations (386, arm, power, mips) link with their real compilers by `tests/kernel-qemu/link-all.sh`, with bootdir cut to the boot program
 
 ### Next Phase: Full Validation
 
