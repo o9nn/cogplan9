@@ -19,6 +19,9 @@
  * then read from offset 0.
  */
 
+/* libthread's default main stack is 8K on Plan 9; runscript alone needs more */
+int mainstacksize = 64*1024;
+
 static Space *space;
 static QLock spacelk;
 static Tree *tree;

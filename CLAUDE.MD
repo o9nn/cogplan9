@@ -210,7 +210,7 @@ struct AttentionValue {
 ### Next Phase: Full Validation
 
 #### Phase 2E: Full Validation (Priority: High)
-- Kernel boot testing: pccog boots in QEMU (tests/kernel-qemu); a full system boot with a root file system is still to do
+- Kernel boot testing: pccog boots in QEMU into Plan 9 user space with a root file system (tests/kernel-qemu/root-boot.sh): init and rc run from the root, the kernel TLN deduction works through #Σ, and the native cogsrv passes its conformance script and serves /n/cog over 9P
 - Performance benchmarking
 - Integration testing
 
