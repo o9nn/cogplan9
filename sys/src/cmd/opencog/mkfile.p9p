@@ -1,0 +1,20 @@
+# build with plan9port: mk -f mkfile.p9p all
+<$PLAN9/src/mkhdr
+
+TARG=cogsrv cog
+OFILES=\
+	atom.$O\
+	sexp.$O\
+	match.$O\
+	pln.$O\
+	ecan.$O\
+	conv.$O\
+
+HFILES=cog.h
+
+<$PLAN9/src/mkmany
+
+test:V: $O.cogsrv
+	./$O.cogsrv -t test/conform.cog >test/conform.got
+	cmp test/conform.got test/conform.out
+	rm -f test/conform.got
