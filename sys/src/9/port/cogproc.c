@@ -189,23 +189,25 @@ coglearn(CogProcExt *ce)
 void
 cogupdate(CogProcExt *ce, short dsti, short dlti)
 {
+	int sti, lti;
+
 	if(ce == nil)
 		return;
 
 	lock(ce);
-	ce->sti += dsti;
-	ce->lti += dlti;
-	
-	/* Clamp values */
-	if(ce->sti < 0)
-		ce->sti = 0;
-	if(ce->lti < 0)
-		ce->lti = 0;
-	if(ce->sti > 32767)
-		ce->sti = 32767;
-	if(ce->lti > 32767)
-		ce->lti = 32767;
-	
+	/* summed in int and clamped there: a short cannot exceed 32767 */
+	sti = ce->sti + dsti;
+	lti = ce->lti + dlti;
+	if(sti < 0)
+		sti = 0;
+	if(lti < 0)
+		lti = 0;
+	if(sti > 32767)
+		sti = 32767;
+	if(lti > 32767)
+		lti = 32767;
+	ce->sti = sti;
+	ce->lti = lti;
 	unlock(ce);
 }
 

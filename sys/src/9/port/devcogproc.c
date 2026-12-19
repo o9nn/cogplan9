@@ -147,7 +147,7 @@ cogprocread(Chan *c, void *va, long n, vlong offset)
 		/* Return list of relevant atoms for this process */
 		buf = smalloc(8192);
 		s = buf;
-		s += snprint(s, 8192 - (s - buf), "# Relevant atoms for process %d\n", p->pid);
+		s += snprint(s, 8192 - (s - buf), "# Relevant atoms for process %lud\n", p->pid);
 		
 		lock(cs);
 		/* Focus atom */
@@ -181,7 +181,7 @@ cogprocread(Chan *c, void *va, long n, vlong offset)
 		/* Return current goals */
 		buf = smalloc(4096);
 		s = buf;
-		s += snprint(s, 4096 - (s - buf), "# OpenPsi goals for process %d\n", p->pid);
+		s += snprint(s, 4096 - (s - buf), "# OpenPsi goals for process %lud\n", p->pid);
 		
 		lock(cs);
 		for(i = 0; i < cs->ngoals; i++)
@@ -196,7 +196,7 @@ cogprocread(Chan *c, void *va, long n, vlong offset)
 		/* Return current beliefs */
 		buf = smalloc(4096);
 		s = buf;
-		s += snprint(s, 4096 - (s - buf), "# Beliefs for process %d\n", p->pid);
+		s += snprint(s, 4096 - (s - buf), "# Beliefs for process %lud\n", p->pid);
 		
 		lock(cs);
 		for(i = 0; i < cs->nbeliefs; i++)
@@ -212,7 +212,7 @@ cogprocread(Chan *c, void *va, long n, vlong offset)
 		buf = smalloc(1024);
 		lock(cs);
 		snprint(buf, 1024, 
-			"pid %d\n"
+			"pid %lud\n"
 			"inferences %lud\n"
 			"focuses %lud\n"
 			"goalupdates %lud\n"

@@ -34,7 +34,7 @@ static int tests_failed = 0;
 		tests_passed++; \
 	} else { \
 		tests_failed++; \
-		print("FAIL: %s: %s\n", __func__, msg); \
+		print("FAIL: %s\n", msg); \
 	} \
 } while(0)
 

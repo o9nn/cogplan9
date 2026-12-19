@@ -449,6 +449,7 @@ CogAtom*	cogfind(ulong);
 CogAtom*	cogfindname(char*);
 void		cogdelete(CogAtom*);
 int		cogquery(int, CogAtom**, int);
+char*		cogftoa(char*, int, double, int);
 float		cogstrtof(char*);
 
 /* TLN Inference (cogatom.c) */

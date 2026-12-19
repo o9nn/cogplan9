@@ -208,11 +208,11 @@ cogureadddefaultrules(void)
 static long
 readctl(CogRule *r, void *va, long n, vlong offset)
 {
-	char buf[256];
+	char buf[256], fw[32];
 	
 	lock(r);
-	snprint(buf, sizeof buf, "enabled %d\nweight %.3f\n",
-		r->enabled, r->weight);
+	snprint(buf, sizeof buf, "enabled %d\nweight %s\n",
+		r->enabled, cogftoa(fw, sizeof fw, r->weight, 3));
 	unlock(r);
 	
 	return readstr(offset, va, n, buf);
@@ -286,7 +286,7 @@ readdef(CogRule *r, void *va, long n, vlong offset)
 static long
 readstats(CogRule *r, void *va, long n, vlong offset)
 {
-	char buf[1024];
+	char buf[1024], fw[32], fr[32], fa[32];
 	float avgtime;
 	
 	lock(r);
@@ -297,23 +297,23 @@ readstats(CogRule *r, void *va, long n, vlong offset)
 		"name %s\n"
 		"type %d\n"
 		"enabled %d\n"
-		"weight %.3f\n"
+		"weight %s\n"
 		"applied %ld\n"
 		"succeeded %ld\n"
 		"failed %ld\n"
-		"successrate %.2f%%\n"
+		"successrate %s%%\n"
 		"totaltime %lld µs\n"
-		"avgtime %.2f µs\n",
+		"avgtime %s µs\n",
 		r->name,
 		r->type,
 		r->enabled,
-		r->weight,
+		cogftoa(fw, sizeof fw, r->weight, 3),
 		r->applied,
 		r->succeeded,
 		r->failed,
-		r->applied > 0 ? (100.0 * r->succeeded / r->applied) : 0.0,
+		cogftoa(fr, sizeof fr, r->applied > 0 ? (100.0 * r->succeeded / r->applied) : 0.0, 2),
 		r->totaltime,
-		avgtime);
+		cogftoa(fa, sizeof fa, avgtime, 2));
 	
 	unlock(r);
 	
@@ -401,7 +401,7 @@ void
 cogurelistrules(char *buf, int bufsize)
 {
 	CogRule *r;
-	char *s;
+	char *s, fw[32];
 	int i;
 	
 	if(rulereg == nil){
@@ -416,10 +416,10 @@ cogurelistrules(char *buf, int bufsize)
 	for(i = 0; i < rulereg->nrules; i++){
 		r = rulereg->rules[i];
 		lock(r);
-		s += snprint(s, bufsize - (s - buf), "%s %c %.2f %ld/%ld\n",
+		s += snprint(s, bufsize - (s - buf), "%s %c %s %ld/%ld\n",
 			r->name,
 			r->enabled ? 'E' : 'D',
-			r->weight,
+			cogftoa(fw, sizeof fw, r->weight, 2),
 			r->succeeded,
 			r->applied);
 		unlock(r);

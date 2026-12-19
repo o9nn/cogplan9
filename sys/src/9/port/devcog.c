@@ -101,6 +101,7 @@ static char Enoatom[] = "atom not found";
 static struct {
 	Lock;
 	char	buf[128];
+	char	fw[32];	/* a weight as text, under the same lock */
 } tlnresult;
 
 /* Find atom by ID string */
@@ -191,8 +192,10 @@ cogread(Chan *c, void *va, long n, vlong off)
 		p = seprint(p, e, "atoms: %lud/%lud\n", as->natoms, as->maxatoms);
 		for(i = 0; i < as->natoms && i < 100; i++) {
 			CogAtom *a = as->atoms[i];
-			p = seprint(p, e, "atom %lud: type=%d name=%s weight=%.2f av=(%d,%d)\n",
-				a->id, a->type, a->name, a->weight, a->sti, a->lti);
+			char fw[32];
+
+			p = seprint(p, e, "atom %lud: type=%d name=%s weight=%s av=(%d,%d)\n",
+				a->id, a->type, a->name, cogftoa(fw, sizeof fw, a->weight, 2), a->sti, a->lti);
 		}
 		unlock(as);
 		
@@ -346,13 +349,14 @@ cogwrite(Chan *c, void *va, long n, vlong)
 			nres = cogtlninfer(TlnDeduction, in, 2, res);
 			lock(&tlnresult);
 			if(nres > 0)
-				snprint(tlnresult.buf, sizeof tlnresult.buf, "deduction %lud %lud -> %lud weight %.4f\n",
-					ab->id, bc->id, res[0]->id, res[0]->weight);
+				snprint(tlnresult.buf, sizeof tlnresult.buf, "deduction %lud %lud -> %lud weight %s\n",
+					ab->id, bc->id, res[0]->id,
+					cogftoa(tlnresult.fw, sizeof tlnresult.fw, res[0]->weight, 4));
 			else{
 				/* not a chain AB, BC: just the product, one term of the join */
 				w = cogtlnjoin(ab, bc);
-				snprint(tlnresult.buf, sizeof tlnresult.buf, "join %lud %lud = %.4f\n",
-					ab->id, bc->id, w);
+				snprint(tlnresult.buf, sizeof tlnresult.buf, "join %lud %lud = %s\n",
+					ab->id, bc->id, cogftoa(tlnresult.fw, sizeof tlnresult.fw, w, 4));
 			}
 			unlock(&tlnresult);
 			cogvmcycle();

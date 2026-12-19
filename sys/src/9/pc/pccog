@@ -1,0 +1,32 @@
+# pccog - a test kernel that boots far enough to start the cognitive
+# subsystem; tests/kernel-qemu/build-and-boot.sh builds and boots it.
+dev
+	root
+	cons
+	cog		cogatom cogmem cogproc cogtensor cogvm syscog
+	arch
+	pnp		pci
+	env
+	pipe
+	proc
+	mnt
+	srv
+	dup
+	rtc
+	uart
+
+link
+	realmode
+
+misc
+	mtrr
+	uarti8250
+
+port
+	int cpuserver = 0;
+
+boot
+	local
+
+bootdir
+	boot$CONF.out boot

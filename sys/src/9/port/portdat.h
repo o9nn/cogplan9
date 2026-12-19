@@ -64,6 +64,10 @@ typedef struct Tensor Tensor;
 typedef struct TensorEq TensorEq;
 typedef struct EmbedSpace EmbedSpace;
 
+#pragma incomplete CogProgram	/* defined only in cogvm.c */
+#pragma incomplete Tensor	/* defined only in cogtensor.c */
+#pragma incomplete TensorEq
+#pragma incomplete EmbedSpace
 #pragma incomplete DevConf
 #pragma incomplete Edf
 #pragma incomplete Mntcache

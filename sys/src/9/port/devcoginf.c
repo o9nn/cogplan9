@@ -204,6 +204,7 @@ void
 coginfcomplete(int infid, ulong resultatom, float weight)
 {
 	InfSession *s;
+	char fw[32];
 	int i;
 	
 	if(infdbg == nil)
@@ -228,8 +229,8 @@ coginfcomplete(int infid, ulong resultatom, float weight)
 	
 	qunlock(infdbg);
 	
-	coginftrace("Inference %d completed: atom %ld (%.3f)\n",
-		infid, resultatom, weight);
+	coginftrace("Inference %d completed: atom %lud (%s)\n",
+		infid, resultatom, cogftoa(fw, sizeof fw, weight, 3));
 }
 
 /*

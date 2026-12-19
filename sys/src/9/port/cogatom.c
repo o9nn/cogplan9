@@ -712,3 +712,34 @@ cogecanfocus(int *np)
 	*np = n;
 	return f;
 }
+
+/*
+ * x to the given number of places, for print, which in the kernel has
+ * no %f.  (v % scale) + scale has places+1 digits, the first a 1, so the
+ * rest are the fraction with its leading zeros.
+ */
+char*
+cogftoa(char *buf, int n, double x, int places)
+{
+	char frac[32];
+	char *sign;
+	vlong scale, v;
+	int i;
+
+	scale = 1;
+	for(i = 0; i < places && i < 15; i++)
+		scale *= 10;
+	sign = "";
+	if(x < 0){
+		sign = "-";
+		x = -x;
+	}
+	v = (vlong)(x * scale + 0.5);
+	if(scale == 1){
+		snprint(buf, n, "%s%lld", sign, v);
+		return buf;
+	}
+	snprint(frac, sizeof frac, "%lld", v % scale + scale);
+	snprint(buf, n, "%s%lld.%s", sign, v / scale, frac + 1);
+	return buf;
+}

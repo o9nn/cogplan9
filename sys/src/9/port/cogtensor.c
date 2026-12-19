@@ -55,7 +55,7 @@ struct Tensor
 	int	ndims;			/* Number of dimensions */
 	int	dims[TENSOR_MAX_DIMS];	/* Dimension sizes */
 	int	strides[TENSOR_MAX_DIMS]; /* Strides for indexing */
-	ulong	nelem;			/* Total elements */
+	ulong	nelems;			/* Total elements */
 	void	*data;			/* Tensor data */
 	int	refcount;		/* Reference count */
 	Tensor	*next;			/* Free list link */
@@ -151,7 +151,7 @@ tensoralloc(int type, int ndims, int *dims)
 {
 	Tensor *t;
 	int i;
-	ulong nelem, elemsize;
+	ulong nelems, elemsize;
 
 	if(ndims > TENSOR_MAX_DIMS)
 		return nil;
@@ -167,14 +167,14 @@ tensoralloc(int type, int ndims, int *dims)
 	qunlock(&tensorsys);
 
 	/* Calculate total elements and strides */
-	nelem = 1;
+	nelems = 1;
 	for(i = ndims - 1; i >= 0; i--){
 		t->dims[i] = dims[i];
-		t->strides[i] = nelem;
-		nelem *= dims[i];
+		t->strides[i] = nelems;
+		nelems *= dims[i];
 	}
 
-	if(nelem > TENSOR_MAX_SIZE){
+	if(nelems > TENSOR_MAX_SIZE){
 		tensorfree(t);
 		return nil;
 	}
@@ -197,17 +197,17 @@ tensoralloc(int type, int ndims, int *dims)
 		elemsize = sizeof(float);
 	}
 
-	t->data = malloc(nelem * elemsize);
+	t->data = malloc(nelems * elemsize);
 	if(t->data == nil){
 		tensorfree(t);
 		return nil;
 	}
-	memset(t->data, 0, nelem * elemsize);
+	memset(t->data, 0, nelems * elemsize);
 
 	t->id = tensorsys.nextid++;
 	t->type = type;
 	t->ndims = ndims;
-	t->nelem = nelem;
+	t->nelems = nelems;
 	t->refcount = 1;
 	t->next = nil;
 
@@ -521,9 +521,8 @@ tensordeduction(Tensor *ab, Tensor *bc)
 void
 tensorsoftmax(Tensor *t)
 {
-	float max, sum, val;
+	float max, sum;
 	int i;
-	int idx[1];
 	float *fp;
 
 	if(t->ndims != 1)
@@ -559,7 +558,7 @@ tensorsoftmax(Tensor *t)
 Tensor*
 tensorattention(Tensor *query, Tensor *key, Tensor *value)
 {
-	Tensor *scores, *weights, *out;
+	Tensor *scores, *out;
 	Tensor *inputs[2];
 	int dims[1];
 	float scale;
@@ -613,7 +612,7 @@ tensor2weight(Tensor *t)
 	float w;
 	int idx[1];
 
-	if(t == nil || t->nelem < 1)
+	if(t == nil || t->nelems < 1)
 		return 0.0;
 
 	idx[0] = 0;
