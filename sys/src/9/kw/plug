@@ -54,6 +54,10 @@ ip
 	ipmux
 
 misc
+	cogatom
+	cogmem
+	cogproc
+	syscog
 	rdb
 	coproc
 	sdaoe		sdscsi

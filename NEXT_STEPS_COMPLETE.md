@@ -24,7 +24,7 @@ This document summarizes the complete implementation of Plan9Cog ROADMAP.md acro
 ### Sprint 3: Enhanced URE with File Interface ✅ COMPLETE
 - [x] Rules as files (devcogure.c - 400 lines)
 - [x] Inference debugging (devcoginf.c - 500 lines)
-- [x] 7 default PLN rules (deduction, induction, abduction)
+- [x] 6 default TLN rules (deduction, induction, abduction)
 - [x] Breakpoint support (32 breakpoints)
 - [x] Trace logging (64KB circular buffer)
 - [x] Complete documentation (URE_FILE_INTERFACE.md)
@@ -274,7 +274,7 @@ Potential future work:
 3. Neuromorphic integration
 4. Self-modifying cognitive kernel
 5. Production hardening and optimization
-6. Additional PLN rules
+6. Additional TLN rules
 7. Advanced temporal reasoning
 8. Distributed cognitive networks
 

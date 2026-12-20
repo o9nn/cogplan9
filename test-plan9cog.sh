@@ -27,10 +27,10 @@ else
     fail 'AtomSpace header missing'
 fi
 
-if [ -f sys/include/plan9cog/pln.h ]; then
-    pass 'PLN header exists'
+if [ -f sys/include/plan9cog/tensorlogic.h ]; then
+    pass 'Tensor logic header exists'
 else
-    fail 'PLN header missing'
+    fail 'Tensor logic header missing'
 fi
 
 if [ -f sys/include/plan9cog/cogvm.h ]; then
@@ -49,10 +49,10 @@ else
     fail 'libatomspace directory missing'
 fi
 
-if [ -d sys/src/libpln ]; then
-    pass 'libpln directory exists'
+if [ -d sys/src/libtensorlogic ]; then
+    pass 'libtensorlogic directory exists'
 else
-    fail 'libpln directory missing'
+    fail 'libtensorlogic directory missing'
 fi
 
 if [ -d sys/src/libplan9cog ]; then
@@ -115,10 +115,10 @@ else
     fail 'libatomspace mkfile missing'
 fi
 
-if [ -f sys/src/libpln/mkfile ]; then
-    pass 'libpln mkfile exists'
+if [ -f sys/src/libtensorlogic/mkfile ]; then
+    pass 'libtensorlogic mkfile exists'
 else
-    fail 'libpln mkfile missing'
+    fail 'libtensorlogic mkfile missing'
 fi
 
 if [ -f sys/src/libplan9cog/mkfile ]; then
@@ -143,16 +143,16 @@ else
     fail 'pattern.c missing'
 fi
 
-if [ -f sys/src/libpln/pln.c ]; then
-    pass 'pln.c exists'
+if [ -f sys/src/libtensorlogic/tln.c ]; then
+    pass 'tln.c exists'
 else
-    fail 'pln.c missing'
+    fail 'tln.c missing'
 fi
 
-if [ -f sys/src/libpln/ure.c ]; then
-    pass 'ure.c exists'
+if [ -f sys/src/libtensorlogic/atomrel.c ]; then
+    pass 'atomrel.c exists'
 else
-    fail 'ure.c missing'
+    fail 'atomrel.c missing'
 fi
 
 if [ -f sys/src/libplan9cog/plan9cog.c ]; then
@@ -207,15 +207,15 @@ echo ''
 echo 'Plan9Cog components are properly installed.'
 echo ''
 echo 'Component Summary:'
-echo '  - 4 header files (plan9cog.h, atomspace.h, pln.h, cogvm.h)'
-echo '  - 3 libraries (libatomspace, libpln, libplan9cog)'
+echo '  - 4 header files (plan9cog.h, atomspace.h, tensorlogic.h, cogvm.h)'
+echo '  - 3 libraries (libatomspace, libtensorlogic, libplan9cog)'
 echo '  - 3 commands (cogctl, cogfs, cogdemo)'
 echo '  - 4 man pages'
 echo '  - 3 documentation files'
 echo ''
 echo 'To build on a real Plan 9 system, run:'
 echo '  cd /sys/src/libatomspace && mk install'
-echo '  cd /sys/src/libpln && mk install'
+echo '  cd /sys/src/libtensorlogic && mk install'
 echo '  cd /sys/src/libplan9cog && mk install'
 echo '  cd /sys/src/cmd/cogctl && mk install'
 echo '  cd /sys/src/cmd/cogfs && mk install'

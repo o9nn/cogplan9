@@ -15,8 +15,8 @@ usage(void)
 	fprint(2, "  atom create <type> <name>     - create atom\n");
 	fprint(2, "  atom list                     - list atoms\n");
 	fprint(2, "  atom info <id>                - show atom info\n");
-	fprint(2, "  pln infer <query>             - run PLN inference\n");
-	fprint(2, "  pln stats                     - show PLN statistics\n");
+	fprint(2, "  tln infer [steps]             - run TLN forward chaining\n");
+	fprint(2, "  tln stats                     - show TLN statistics\n");
 	fprint(2, "  ecan update                   - update attention allocation\n");
 	fprint(2, "  ecan focus                    - show attentional focus\n");
 	fprint(2, "  info                          - show system info\n");
@@ -54,7 +54,7 @@ cmdatomlist(Plan9Cog *p9c)
 	for(i = 0; i < p9c->atomspace->natoms; i++){
 		a = p9c->atomspace->atoms[i];
 		if(a)
-			print("  %s  %s\n", cogatomstr(a), cogtvstr(a->tv));
+			print("  %s  %s\n", cogatomstr(a), cogvaluesstr(a));
 	}
 }
 
@@ -79,24 +79,39 @@ cmdatominfo(Plan9Cog *p9c, int argc, char **argv)
 	print("  Type: %d\n", a->type);
 	print("  Name: %s\n", a->name ? a->name : "(link)");
 	print("  Outgoing: %d\n", a->noutgoing);
-	print("  Truth Value: %s\n", cogtvstr(a->tv));
+	print("  Values: %s\n", cogvaluesstr(a));
 	print("  STI: %d\n", a->av.sti);
 	print("  LTI: %d\n", a->av.lti);
 }
 
 void
-cmdplnstats(Plan9Cog *p9c)
+cmdtlninfer(Plan9Cog *p9c, int argc, char **argv)
 {
-	PlnStats stats;
-	
-	plnstats(p9c->pln, &stats);
-	
-	print("PLN Statistics:\n");
-	print("  Total inferences: %ld\n", stats.inferences);
-	print("  Forward steps: %ld\n", stats.forward);
-	print("  Backward steps: %ld\n", stats.backward);
-	print("  Rule matches: %ld\n", stats.rulematch);
-	print("  TV computations: %ld\n", stats.tvcompute);
+	int steps, n;
+
+	steps = 0;
+	if(argc >= 1)
+		steps = atoi(argv[0]);
+
+	n = tlnforward(p9c->tln, steps);
+	if(n < 0)
+		sysfatal("tlnforward: %r");
+
+	print("Derived %d links\n", n);
+}
+
+void
+cmdtlnstats(Plan9Cog *p9c)
+{
+	TlnInference *tln;
+
+	tln = p9c->tln;
+
+	print("TLN Statistics:\n");
+	print("  Rules: %d\n", tln->nrules);
+	print("  Forward steps: %ld\n", tln->nsteps);
+	print("  Tensor equations evaluated: %ld\n", tln->njoins);
+	print("  Links derived: %ld\n", tln->nderived);
 }
 
 void
@@ -192,11 +207,13 @@ main(int argc, char **argv)
 		} else {
 			usage();
 		}
-	} else if(strcmp(cmd, "pln") == 0){
+	} else if(strcmp(cmd, "tln") == 0){
 		if(argc < 1)
 			usage();
-		if(strcmp(argv[0], "stats") == 0){
-			cmdplnstats(p9c);
+		if(strcmp(argv[0], "infer") == 0){
+			cmdtlninfer(p9c, argc-1, argv+1);
+		} else if(strcmp(argv[0], "stats") == 0){
+			cmdtlnstats(p9c);
 		} else {
 			usage();
 		}

@@ -160,7 +160,8 @@ ecandecay(EcanNetwork *ecan, float rate)
 			continue;
 		
 		av = atomgetattention(a);
-		av.sti = (short)(av.sti * (1.0 - rate));
+		/* rounded: 100 decayed by 0.1 is 90, though 0.1 has no exact float */
+		av.sti = (short)floor(av.sti * (1.0 - rate) + 0.5);
 		atomsetattention(a, av);
 	}
 	

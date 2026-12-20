@@ -9,7 +9,7 @@
 
 ## Executive Summary
 
-Plan9Cog is a **substantially complete implementation** of a cognitive computing framework integrated into Plan 9 4th Edition. The core functionality for knowledge representation, probabilistic reasoning, attention management, and pattern mining is **fully implemented and functional**. There are minor gaps in auxiliary features (serialization, remote connections, statistics tracking) that do not affect core operation.
+Plan9Cog is a **substantially complete implementation** of a cognitive computing framework integrated into Plan 9 4th Edition. The core functionality for knowledge representation, tensor-logic inference, attention management, and pattern mining is **fully implemented and functional**. There are minor gaps in auxiliary features (serialization, remote connections, statistics tracking) that do not affect core operation.
 
 **Overall Assessment: 90% Complete**
 
@@ -22,13 +22,13 @@ Plan9Cog is a **substantially complete implementation** of a cognitive computing
 | Feature | Status | Notes |
 |---------|--------|-------|
 | `atomspacecreate/free` | ✅ Complete | Proper memory management |
-| `atomcreate` | ✅ Complete | Node creation with truth/attention values |
+| `atomcreate` | ✅ Complete | Node creation with an empty value table and attention value |
 | `linkcreate` | ✅ Complete | Link creation with outgoing atoms |
 | `atomfind` | ✅ Complete | O(1) hash table lookup with fallback |
 | `atomdelete` | ✅ Complete | Removes from hash table and array |
 | `atomquery` | ✅ Complete | Predicate-based queries |
 | `atomgetincoming` | ✅ Complete | Find links pointing to an atom |
-| Truth Value operations | ✅ Complete | get/set with strength, confidence, count |
+| Value operations | ✅ Complete | `atomsetvalue`/`atomgetvalue`: key atom -> vector of floats |
 | Attention Value operations | ✅ Complete | get/set with STI, LTI, VLTI |
 | Hash table (O(1) lookup) | ✅ Complete | 1024-bucket implementation |
 | Thread safety | ✅ Complete | Lock-based synchronization |
@@ -39,23 +39,22 @@ Plan9Cog is a **substantially complete implementation** of a cognitive computing
 
 ---
 
-### 2. PLN Inference Engine (libpln) - ✅ COMPLETE
+### 2. TLN Inference Engine (libtensorlogic) - ✅ COMPLETE
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| `plninit/free` | ✅ Complete | Proper lifecycle management |
-| `plnaddrule` | ✅ Complete | Dynamic rule registration |
-| `plndeduction` | ✅ Complete | A→B, B→C ⇒ A→C with TV propagation |
-| `plninduction` | ✅ Complete | Probabilistic generalization |
-| `plnabduction` | ✅ Complete | Inference to best explanation |
-| `plnrevision` | ✅ Complete | Evidence combination |
-| `plnand/or/not` | ✅ Complete | Boolean logic with uncertainty |
-| `plnforward` | ✅ Complete | Forward chaining inference |
-| `plnbackward` | ✅ Complete | Goal-driven backward chaining |
-| `plneval` | ✅ Complete | Direct truth value evaluation |
-| Statistics tracking | ✅ Complete | Inferences, steps, rule matches, TV computes |
+| `tlninit/free` | ✅ Complete | Proper lifecycle management; installs transitivity rules |
+| `tlnaddrule` | ✅ Complete | Dynamic rule registration (head, two body link types, nonlinearity) |
+| `tlnweightkey` | ✅ Complete | Default key atom for link weights |
+| `atomweight/atomsetweight` | ✅ Complete | One float per link, 1.0 if unset |
+| `atomindexbuild` | ✅ Complete | Dense numbering of the ends of binary links |
+| `atomrelbuild` | ✅ Complete | Link type → relation tensor indexed by atoms |
+| `atomrelstore` | ✅ Complete | Entries above threshold → new links with that weight |
+| `tlnforward` | ✅ Complete | Forward chaining: Head[x,z] = f(sum_y Body0[x,y] * Body1[y,z]) |
+| `tlnquery` | ✅ Complete | Weight of a link, 0 if there is none |
+| Statistics tracking | ✅ Complete | Forward steps, tensor equations evaluated, links derived |
 
-**Files:** `pln.c` (424 lines), `ure.c` (275 lines)
+**Files:** `tln.c` (270 lines), `atomrel.c` (357 lines)
 
 ---
 
@@ -85,8 +84,8 @@ Plan9Cog is a **substantially complete implementation** of a cognitive computing
 | `machspacesync` | ✅ Complete | Bidirectional synchronization logic |
 | `machspacecreate/link` | ✅ Complete | Creates atoms in local space |
 | `machspacequery` | ✅ Complete | Queries across all spaces |
-| Atom copying | ✅ Complete | Deep copy with truth/attention values |
-| Merge logic | ✅ Complete | Truth value merging on sync |
+| Atom copying | ✅ Complete | Deep copy with values and attention values |
+| Merge logic | ✅ Complete | Values copied on sync; a key the atom already has keeps its value |
 
 **Files:** `machspace.c` (317 lines)
 
@@ -136,7 +135,8 @@ Plan9Cog is a **substantially complete implementation** of a cognitive computing
 | `atom create` | ✅ Works |
 | `atom list` | ✅ Works |
 | `atom info` | ✅ Works |
-| `pln stats` | ✅ Works |
+| `tln infer` | ✅ Works |
+| `tln stats` | ✅ Works |
 | `ecan update` | ✅ Works |
 | `ecan focus` | ✅ Works |
 | `info` | ✅ Works |
@@ -167,7 +167,7 @@ Plan9Cog is a **substantially complete implementation** of a cognitive computing
 | `plan9coginstance` | ✅ Complete | Global singleton access |
 | `coginfo` | ⚠️ Partial | uptime, ninferences, cogmem return 0 |
 | `cogprint/debug` | ✅ Complete | Output utilities |
-| `cogatomstr/tvstr` | ✅ Complete | String formatting |
+| `cogatomstr/cogvaluestr/cogvaluesstr` | ✅ Complete | String formatting |
 | CogGrip (reference counting) | ✅ Complete | grip/release/retain/object |
 
 **Files:** `plan9cog.c` (193 lines)
@@ -240,7 +240,7 @@ None identified.
 
 ### Priority 2: Enhance testing
 1. Add unit tests for core operations
-2. Add functional tests for PLN inference
+2. Add functional tests for TLN inference
 3. Add integration tests for cogfs operations
 
 ### Priority 3: Documentation
@@ -252,7 +252,7 @@ None identified.
 
 ## Conclusion
 
-Plan9Cog represents a **well-designed, substantially complete** cognitive computing framework. The core algorithms (AtomSpace, PLN, ECAN, Pattern Mining) are fully functional and ready for use. The identified gaps are in auxiliary features that don't affect the primary cognitive operations.
+Plan9Cog represents a **well-designed, substantially complete** cognitive computing framework. The core algorithms (AtomSpace, TLN, ECAN, Pattern Mining) are fully functional and ready for use. The identified gaps are in auxiliary features that don't affect the primary cognitive operations.
 
 **Recommendation:** Ready for experimental/development use. Address minor gaps before production deployment.
 

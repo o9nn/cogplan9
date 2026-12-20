@@ -3,7 +3,7 @@
  *
  * Comprehensive unit tests for all cognitive kernel modules:
  * - AtomSpace operations
- * - PLN inference
+ * - TLN inference
  * - ECAN attention allocation
  * - Cognitive VM
  * - Cognitive memory management
@@ -34,7 +34,7 @@ static int tests_failed = 0;
 		tests_passed++; \
 	} else { \
 		tests_failed++; \
-		print("FAIL: %s: %s\n", __func__, msg); \
+		print("FAIL: %s\n", msg); \
 	} \
 } while(0)
 
@@ -127,17 +127,15 @@ test_atom_link(void)
 }
 
 static void
-test_atom_truthvalue(void)
+test_atom_weight(void)
 {
 	CogAtom *a;
 
-	a = cogcreate(1, "TVTest");
+	a = cogcreate(1, "WeightTest");
 	TEST_ASSERT_NOTNULL(a, "atom should be created");
 	if(a != nil){
-		a->tvstrength = 0.8;
-		a->tvconf = 0.9;
-		TEST_ASSERT_FLOAT_EQ(a->tvstrength, 0.8, "strength should match");
-		TEST_ASSERT_FLOAT_EQ(a->tvconf, 0.9, "confidence should match");
+		a->weight = 0.8;
+		TEST_ASSERT_FLOAT_EQ(a->weight, 0.8, "weight should match");
 		cogdelete(a);
 	}
 }
@@ -160,29 +158,97 @@ test_atom_attention(void)
 	}
 }
 
+static void
+test_atom_unique(void)
+{
+	CogAtom *a, *b, *l1, *l2, *out[2];
+
+	a = cogcreate(1, "UniqueNode");
+	b = cogcreate(1, "UniqueNode");
+	TEST_ASSERT_EQ(a, b, "same type and name should give the same node");
+	b = cogcreate(2, "UniqueNode");
+	TEST_ASSERT_NE(a, b, "another type should give another node");
+	if(a != nil && b != nil){
+		out[0] = a; out[1] = b;
+		l1 = coglink(10, out, 2);
+		l2 = coglink(10, out, 2);
+		TEST_ASSERT_EQ(l1, l2, "same type and outgoing should give the same link");
+	}
+	cogdelete(a);
+	cogdelete(b);
+}
+
+static void
+test_atom_delete_cascade(void)
+{
+	CogAtom *a, *b, *link, *out[2];
+	ulong id, n;
+
+	n = cogatomspace()->natoms;
+	a = cogcreate(1, "CascadeA");
+	b = cogcreate(1, "CascadeB");
+	if(a == nil || b == nil){
+		TEST_ASSERT(0, "atoms should be created");
+		return;
+	}
+	out[0] = a; out[1] = b;
+	link = coglink(10, out, 2);
+	TEST_ASSERT_NOTNULL(link, "link should be created");
+	TEST_ASSERT_EQ(a->refcount, 1, "a link should hold a");
+	id = link->id;
+	cogdelete(a);
+	TEST_ASSERT_NULL(cogfind(id), "deleting an atom should delete the links that hold it");
+	TEST_ASSERT_EQ(b->refcount, 0, "b should be in no link any more");
+	cogdelete(b);
+	TEST_ASSERT_EQ(cogatomspace()->natoms, n, "all atoms should be gone");
+}
+
+static void
+test_atom_query(void)
+{
+	CogAtom *a, *b, *res[4];
+	int n;
+
+	a = cogcreate(77, "QueryA");
+	b = cogcreate(77, "QueryB");
+	n = cogquery(77, nil, 0);
+	TEST_ASSERT_EQ(n, 2, "query should count the atoms of a type");
+	n = cogquery(77, res, 1);
+	TEST_ASSERT_EQ(n, 1, "query should store at most max atoms");
+	cogdelete(a);
+	cogdelete(b);
+	TEST_ASSERT_EQ(cogquery(77, nil, 0), 0, "deleted atoms should not be found");
+}
+
+static void
+test_strtof(void)
+{
+	TEST_ASSERT_FLOAT_EQ(cogstrtof("0.75"), 0.75, "cogstrtof 0.75");
+	TEST_ASSERT_FLOAT_EQ(cogstrtof("-2.5"), -2.5, "cogstrtof -2.5");
+	TEST_ASSERT_FLOAT_EQ(cogstrtof("1"), 1.0, "cogstrtof 1");
+}
+
 /*
  * ============================================
- * PLN Inference Tests
+ * TLN Inference Tests
  * ============================================
  */
 
 static void
-test_pln_deduction(void)
+test_tln_join(void)
 {
 	CogAtom *a, *b;
 	float result;
 
-	a = cogcreate(1, "DeductA");
-	b = cogcreate(1, "DeductB");
+	a = cogcreate(1, "JoinA");
+	b = cogcreate(1, "JoinB");
 	if(a != nil && b != nil){
-		a->tvstrength = 0.9;
-		a->tvconf = 0.8;
-		b->tvstrength = 0.8;
-		b->tvconf = 0.7;
+		a->weight = 0.9;
+		b->weight = 0.8;
 
-		result = cogplndeduction(a, b);
-		TEST_ASSERT_GT(result, 0.0, "deduction result should be positive");
-		TEST_ASSERT_LT(result, 1.0, "deduction result should be less than 1");
+		/* one term of AC[x,z] = sum_y AB[x,y] * BC[y,z] */
+		result = cogtlnjoin(a, b);
+		TEST_ASSERT_FLOAT_EQ(result, 0.72, "join should multiply the two weights");
 
 		cogdelete(a);
 		cogdelete(b);
@@ -190,21 +256,20 @@ test_pln_deduction(void)
 }
 
 static void
-test_pln_induction(void)
+test_tln_join_absent(void)
 {
 	CogAtom *a, *b;
 	float result;
 
-	a = cogcreate(1, "InductA");
-	b = cogcreate(1, "InductB");
+	a = cogcreate(1, "JoinPresent");
+	b = cogcreate(1, "JoinAbsent");
 	if(a != nil && b != nil){
-		a->tvstrength = 0.7;
-		a->tvconf = 0.6;
-		b->tvstrength = 0.6;
-		b->tvconf = 0.5;
+		a->weight = 0.7;
+		b->weight = 0.0;
 
-		result = cogplninduction(a, b);
-		TEST_ASSERT_GT(result, 0.0, "induction result should be positive");
+		/* an absent premise (weight 0) supports no conclusion */
+		result = cogtlnjoin(a, b);
+		TEST_ASSERT_FLOAT_EQ(result, 0.0, "join with an absent link should be 0");
 
 		cogdelete(a);
 		cogdelete(b);
@@ -212,14 +277,92 @@ test_pln_induction(void)
 }
 
 static void
-test_pln_revision(void)
+test_tln_infer_deduction(void)
 {
-	float result;
+	CogAtom *a, *b, *c, *ab, *bc, *ac, *out[2], *in[2], *res[MAXINFERATOMS];
+	ulong before;
+	int n;
 
-	/* Revision of two truth values */
-	result = cogplnrevision(0.8, 0.9, 0.7, 0.8);
-	TEST_ASSERT_GT(result, 0.0, "revision should produce positive result");
-	TEST_ASSERT_LT(result, 1.0, "revision should produce result < 1");
+	a = cogcreate(1, "DedA");
+	b = cogcreate(1, "DedB");
+	c = cogcreate(1, "DedC");
+	if(a == nil || b == nil || c == nil){
+		TEST_ASSERT(0, "deduction atoms should be created");
+		return;
+	}
+	out[0] = a; out[1] = b;
+	ab = coglink(10, out, 2);
+	out[0] = b; out[1] = c;
+	bc = coglink(10, out, 2);
+	TEST_ASSERT_NOTNULL(ab, "link AB should be created");
+	TEST_ASSERT_NOTNULL(bc, "link BC should be created");
+	if(ab != nil && bc != nil){
+		TEST_ASSERT_FLOAT_EQ(ab->weight, 1.0, "a new link should weigh 1.0");
+		ab->weight = 0.9;
+		bc->weight = 0.8;
+
+		/* the input order should not matter */
+		in[0] = bc; in[1] = ab;
+		before = cogtlninferences();
+		n = cogtlninfer(TlnDeduction, in, 2, res);
+		TEST_ASSERT_EQ(n, 1, "deduction should derive one link");
+		TEST_ASSERT_EQ(cogtlninferences(), before + 1, "one join should count one inference");
+		if(n == 1){
+			ac = res[0];
+			TEST_ASSERT_EQ(ac->type, 10, "derived link should have the premises' type");
+			TEST_ASSERT_EQ(ac->noutgoing, 2, "derived link should be binary");
+			TEST_ASSERT_EQ(ac->outgoing[0], a, "derived link should start at A");
+			TEST_ASSERT_EQ(ac->outgoing[1], c, "derived link should end at C");
+			TEST_ASSERT_FLOAT_EQ(ac->weight, 0.72, "new AC should weigh AB*BC");
+
+			/* again: AC is found, not created, and keeps the max */
+			bc->weight = 0.5;
+			n = cogtlninfer(TlnDeduction, in, 2, res);
+			TEST_ASSERT_EQ(n, 1, "second deduction should derive one link");
+			TEST_ASSERT_EQ(res[0], ac, "second deduction should find the same AC");
+			TEST_ASSERT_FLOAT_EQ(ac->weight, 0.72, "AC weight should stay the max");
+
+			bc->weight = 1.0;
+			cogtlninfer(TlnDeduction, in, 2, res);
+			TEST_ASSERT_FLOAT_EQ(ac->weight, 0.9, "AC weight should rise to a larger product");
+			out[0] = a; out[1] = c;
+			TEST_ASSERT_EQ(coglink(10, out, 2), ac, "coglink should find the derived link");
+		}
+	}
+	cogdelete(a);	/* takes AB and AC with it */
+	cogdelete(b);
+	cogdelete(c);
+}
+
+static void
+test_tln_infer_nochain(void)
+{
+	CogAtom *a, *b, *c, *ab, *cb, *out[2], *in[2], *res[MAXINFERATOMS];
+	int n;
+
+	a = cogcreate(1, "NoChainA");
+	b = cogcreate(1, "NoChainB");
+	c = cogcreate(1, "NoChainC");
+	if(a == nil || b == nil || c == nil){
+		TEST_ASSERT(0, "atoms should be created");
+		return;
+	}
+	out[0] = a; out[1] = b;
+	ab = coglink(10, out, 2);
+	out[0] = c; out[1] = b;
+	cb = coglink(10, out, 2);
+	in[0] = ab; in[1] = cb;
+	n = cogtlninfer(TlnDeduction, in, 2, res);
+	TEST_ASSERT_EQ(n, 0, "AB, CB form no chain: nothing derived");
+
+	out[0] = b; out[1] = c;
+	in[1] = coglink(11, out, 2);
+	n = cogtlninfer(TlnDeduction, in, 2, res);
+	TEST_ASSERT_EQ(n, 0, "links of different types do not join");
+	TEST_ASSERT_EQ(cogtlninfer(99, in, 2, res), -1, "unknown rule should fail");
+	cogdelete(a);
+	cogdelete(b);
+	cogdelete(c);
 }
 
 /*
@@ -260,9 +403,11 @@ test_ecan_spread(void)
 		outgoing[1] = b;
 		link = coglink(10, outgoing, 2);
 
+		TEST_ASSERT_NOTNULL(link, "link should be created");
 		if(link != nil){
-			cogecanspread(a, 30);
-			/* Note: actual spread implementation needed */
+			TEST_ASSERT_EQ(cogecanspread(a, 30), 1, "spread should reach the one neighbour");
+			TEST_ASSERT_EQ(b->sti, initial_b_sti + 30, "neighbour should gain the spread STI");
+			TEST_ASSERT_EQ(a->sti, 70, "source should lose the spread STI");
 			cogdelete(link);
 		}
 		cogdelete(a);
@@ -282,6 +427,8 @@ test_ecan_decay(void)
 		initial_sti = a->sti;
 		cogecandecay(0.1);
 		/* Decay should reduce STI over time */
+		TEST_ASSERT_LT(a->sti, initial_sti, "decay should reduce STI");
+		TEST_ASSERT_EQ(a->sti, 90, "decay by 0.1 should take 10% of 100");
 		cogdelete(a);
 	}
 }
@@ -295,6 +442,30 @@ test_ecan_focus(void)
 	focus = cogecanfocus(&n);
 	/* Focus can be empty or have atoms */
 	TEST_ASSERT_GT(n, -1, "focus count should be >= 0");
+	free(focus);
+}
+
+static void
+test_ecan_focus_order(void)
+{
+	CogAtom *a, *b, **focus;
+	int n;
+
+	a = cogcreate(1, "FocusLow");
+	b = cogcreate(1, "FocusHigh");
+	if(a != nil && b != nil){
+		cogecanstimulate(a, 10);
+		cogecanstimulate(b, 20);
+		focus = cogecanfocus(&n);
+		TEST_ASSERT_EQ(n, 2, "focus should hold the two stimulated atoms");
+		if(focus != nil && n == 2){
+			TEST_ASSERT_EQ(focus[0], b, "highest STI should come first");
+			TEST_ASSERT_EQ(focus[1], a, "lower STI should come second");
+		}
+		free(focus);
+	}
+	cogdelete(a);
+	cogdelete(b);
 }
 
 /*
@@ -309,9 +480,12 @@ test_cogvm_create(void)
 	/* Test VM creation through proc */
 	CogProc *cp;
 
-	/* Note: Requires process context */
-	cp = nil;  /* Would be: cogproccreate(up); */
-	/* TEST_ASSERT_NOTNULL(cp, "cogvm proc should be created"); */
+	cp = cogproccreate(up);
+	TEST_ASSERT_NOTNULL(cp, "cogvm proc should be created");
+	if(cp != nil){
+		TEST_ASSERT_EQ(cogvmstep(cp), -1, "a proc without a program cannot step");
+		cogprocfree(cp);
+	}
 }
 
 static void
@@ -468,13 +642,14 @@ test_tensor_einsum_dot(void)
 	int dims[1] = {4};
 	int idx[1];
 	float result;
+	int i;
 
 	a = cogtensornew(0, 1, dims);
 	b = cogtensornew(0, 1, dims);
 
 	if(a != nil && b != nil){
 		/* Set vectors: a = [1,2,3,4], b = [1,1,1,1] */
-		for(int i = 0; i < 4; i++){
+		for(i = 0; i < 4; i++){
 			idx[0] = i;
 			cogtensorsetf(a, idx, (float)(i + 1));
 			cogtensorsetf(b, idx, 1.0);
@@ -546,26 +721,27 @@ test_tensor_embed(void)
 }
 
 static void
-test_tensor_truthvalue(void)
+test_tensor_weight(void)
 {
 	Tensor *a, *b;
-	float tv;
+	float w;
 	int dims[1] = {4};
 	int idx[1];
+	int i;
 
 	a = cogtensornew(0, 1, dims);
 	b = cogtensornew(0, 1, dims);
 
 	if(a != nil && b != nil){
-		/* Same vector should have TV = 1.0 */
-		for(int i = 0; i < 4; i++){
+		/* Same vector should have weight 1.0 */
+		for(i = 0; i < 4; i++){
 			idx[0] = i;
 			cogtensorsetf(a, idx, 1.0);
 			cogtensorsetf(b, idx, 1.0);
 		}
 
-		tv = tensortv(a, b);
-		TEST_ASSERT_FLOAT_EQ(tv, 1.0, "identical vectors should have TV = 1.0");
+		w = tensorweight(a, b);
+		TEST_ASSERT_FLOAT_EQ(w, 1.0, "identical vectors should have weight 1.0");
 
 		cogtensordel(a);
 		cogtensordel(b);
@@ -578,13 +754,14 @@ test_tensor_attention(void)
 	Tensor *q, *k, *v, *out;
 	int dims[1] = {4};
 	int idx[1];
+	int i;
 
 	q = cogtensornew(0, 1, dims);
 	k = cogtensornew(0, 1, dims);
 	v = cogtensornew(0, 1, dims);
 
 	if(q != nil && k != nil && v != nil){
-		for(int i = 0; i < 4; i++){
+		for(i = 0; i < 4; i++){
 			idx[0] = i;
 			cogtensorsetf(q, idx, 1.0);
 			cogtensorsetf(k, idx, 1.0);
@@ -625,14 +802,14 @@ test_integration_atom_tensor(void)
 	/* Test integration between AtomSpace and Tensors */
 	CogAtom *a;
 	Tensor *e;
-	float strength, confidence;
+	float w;
 
 	a = cogcreate(1, "IntegrationTest");
 	if(a != nil){
 		e = tensorembed(a->name);
 		if(e != nil){
-			tensor2tv(e, &strength, &confidence);
-			TEST_ASSERT_GT(confidence, 0.0, "tensor conversion should have confidence");
+			w = tensor2weight(e);
+			TEST_ASSERT(w >= 0.0 && w <= 1.0, "tensor conversion should give a weight in [0, 1]");
 			cogtensordel(e);
 		}
 		cogdelete(a);
@@ -661,14 +838,19 @@ runcognitvetests(void)
 	test_atom_create();
 	test_atom_find();
 	test_atom_link();
-	test_atom_truthvalue();
+	test_atom_weight();
 	test_atom_attention();
+	test_atom_unique();
+	test_atom_delete_cascade();
+	test_atom_query();
+	test_strtof();
 
-	/* PLN tests */
-	print("--- PLN Tests ---\n");
-	test_pln_deduction();
-	test_pln_induction();
-	test_pln_revision();
+	/* TLN tests */
+	print("--- TLN Tests ---\n");
+	test_tln_join();
+	test_tln_join_absent();
+	test_tln_infer_deduction();
+	test_tln_infer_nochain();
 
 	/* ECAN tests */
 	print("--- ECAN Tests ---\n");
@@ -676,6 +858,7 @@ runcognitvetests(void)
 	test_ecan_spread();
 	test_ecan_decay();
 	test_ecan_focus();
+	test_ecan_focus_order();
 
 	/* Cognitive VM tests */
 	print("--- Cognitive VM Tests ---\n");
@@ -700,7 +883,7 @@ runcognitvetests(void)
 	test_tensor_einsum_dot();
 	test_tensor_einsum_transpose();
 	test_tensor_embed();
-	test_tensor_truthvalue();
+	test_tensor_weight();
 	test_tensor_attention();
 	test_tensor_stats();
 

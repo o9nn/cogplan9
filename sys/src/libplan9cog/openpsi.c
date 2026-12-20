@@ -167,13 +167,9 @@ psiurgecreate(OpenPsi *psi, int type, char *name)
 		char demandname[128];
 		snprint(demandname, sizeof(demandname), "urge:%s", urge->name);
 		urge->demand = atomcreate(psi->as, ConceptNode, demandname);
-		if(urge->demand != nil){
-			TruthValue tv;
-			tv.strength = urge->level;
-			tv.confidence = 0.9;
-			tv.count = 1;
-			atomsettruth(urge->demand, tv);
-		}
+		/* The demand atom carries the urge level as its weight */
+		if(urge->demand != nil)
+			atomsetweight(urge->demand, tlnweightkey(psi->as), urge->level);
 	}
 
 	/* Add to psi */
@@ -212,13 +208,9 @@ psiurgeupdate(OpenPsi *psi, PsiUrge *urge, float delta)
 	if(urge->level > 1.0)
 		urge->level = 1.0;
 
-	/* Update demand atom truth value */
-	if(urge->demand != nil){
-		TruthValue tv = atomgettruth(urge->demand);
-		tv.strength = urge->level;
-		tv.count++;
-		atomsettruth(urge->demand, tv);
-	}
+	/* Update demand atom weight */
+	if(urge->demand != nil && psi != nil && psi->as != nil)
+		atomsetweight(urge->demand, tlnweightkey(psi->as), urge->level);
 
 	unlock(urge);
 }

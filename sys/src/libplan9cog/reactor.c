@@ -8,7 +8,7 @@
 
 /* Task types for the reactor */
 enum {
-	TaskInference = 1,	/* PLN inference task */
+	TaskInference = 1,	/* TLN inference task */
 	TaskPattern,		/* Pattern matching task */
 	TaskEcan,		/* ECAN attention task */
 	TaskMine,		/* Pattern mining task */
@@ -138,11 +138,17 @@ processtask(CogFusionReactor *cfr, CogTask *task)
 
 	switch(task->type){
 	case TaskInference:
-		/* Execute PLN inference */
-		if(cfr->p9c != nil && cfr->p9c->pln != nil){
+		/*
+		 * Execute TLN forward chaining, then hand back the
+		 * links the target atom now takes part in.
+		 */
+		if(cfr->p9c != nil && cfr->p9c->tln != nil){
 			Atom *target = (Atom*)task->data;
 			int n;
-			task->result = plnforward(cfr->p9c->pln, target, 10, &n);
+
+			tlnforward(cfr->p9c->tln, 10);
+			if(target != nil)
+				task->result = atomgetincoming(cfr->p9c->atomspace, target, &n);
 		}
 		break;
 

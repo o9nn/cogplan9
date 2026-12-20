@@ -14,7 +14,7 @@ cogctl \- cognitive system control utility
 .SH DESCRIPTION
 .I Cogctl
 provides command-line access to Plan9Cog cognitive computing operations.
-It allows creating and managing atoms, running PLN inference, and controlling
+It allows creating and managing atoms, running TLN inference, and controlling
 ECAN attention allocation.
 .PP
 The
@@ -34,8 +34,18 @@ List all atoms in the AtomSpace.
 .I id
 Show detailed information about the atom with the specified ID.
 .TP
-.B pln stats
-Display PLN inference statistics.
+.B tln infer
+[
+.I steps
+]
+Run TLN forward chaining for at most
+.I steps
+steps (the engine's default limit if omitted) and report the number of
+links derived.
+.TP
+.B tln stats
+Display TLN inference statistics: rules, forward steps, tensor equations
+evaluated, and links derived.
 .TP
 .B ecan update
 Update the ECAN attention allocation network.

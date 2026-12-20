@@ -23,18 +23,18 @@ Headers: `/sys/include/plan9cog/cogvm.h`
 Core cognitive services implemented as libraries and file servers:
 
 - **AtomSpace** (`libatomspace`): Hypergraph knowledge representation system
-- **PLN** (`libpln`): Probabilistic Logic Networks for uncertain reasoning
+- **TLN** (`libtensorlogic`): Tensor Logic Networks, inference by tensor equations over weighted links
 - **ECAN** (`libplan9cog`): Economic Attention Network for resource allocation
 - **MachSpace**: Distributed hypergraph memory system
 - **Cognitive File Server** (`cogfs`): 9P-based cognitive operations
 
-Headers: `/sys/include/plan9cog/atomspace.h`, `/sys/include/plan9cog/pln.h`
+Headers: `/sys/include/plan9cog/atomspace.h`, `/sys/include/plan9cog/tensorlogic.h`
 
 ### Layer 3: AGI Research Platform
 
 High-level AGI research tools and utilities:
 
-- **URE**: Unified Rule Engine for forward/backward chaining
+- **Tensor Logic**: Tensors, Einstein summation, embeddings and graphical models
 - **Pattern Mining**: Learning patterns from system operation
 - **Cognitive Fusion Reactor**: Distributed cognitive processing
 - **Master Control Dashboard**: Real-time monitoring and control
@@ -61,9 +61,9 @@ cd libatomspace
 mk install
 ```
 
-3. Build the PLN library:
+3. Build the tensor logic (TLN) library:
 ```
-cd ../libpln
+cd ../libtensorlogic
 mk install
 ```
 
@@ -86,7 +86,7 @@ mk install
 To build all Plan9Cog components:
 ```
 cd /sys/src
-for(lib in libatomspace libpln libplan9cog) {
+for(lib in libatomspace libtensorlogic libplan9cog) {
     cd $lib
     mk install
     cd ..
@@ -113,8 +113,8 @@ This mounts the cognitive file server at `/mnt/cog` with the following files:
 
 - `atoms` - List all atoms
 - `atomctl` - Control operations for atoms
-- `pln` - PLN inference results
-- `plnctl` - Control PLN inference
+- `tln` - Inference results
+- `tlnctl` - Control inference
 - `ecan` - ECAN attention allocation
 - `ecanctl` - Control ECAN
 - `pattern` - Pattern matching
@@ -140,9 +140,14 @@ cogctl atom list
 cogctl atom info 1
 ```
 
-#### Show PLN statistics:
+#### Run TLN forward chaining:
 ```
-cogctl pln stats
+cogctl tln infer
+```
+
+#### Show TLN statistics:
+```
+cogctl tln stats
 ```
 
 #### Update ECAN attention allocation:
@@ -173,8 +178,9 @@ void
 main(int argc, char **argv)
 {
     Plan9Cog *p9c;
-    Atom *a1, *a2, *link;
-    TruthValue tv;
+    Atom *a1, *a2, *link, *key;
+    double v[3] = {0.1, 0.2, 0.3};
+    Value *val;
     
     /* Initialize Plan9Cog */
     p9c = plan9coginit();
@@ -189,22 +195,22 @@ main(int argc, char **argv)
     Atom *outgoing[2] = {a1, a2};
     link = linkcreate(p9c->atomspace, InheritanceLink, outgoing, 2);
     
-    /* Set truth value */
-    tv.strength = 0.9;
-    tv.confidence = 0.8;
-    tv.count = 10;
-    atomsettruth(link, tv);
+    /* Store a Value (a vector of floats) on the link under a key atom */
+    key = atomcreate(p9c->atomspace, PredicateNode, "my-key");
+    val = valuenew(v, 3);
+    atomsetvalue(link, key, val);	/* copies val */
+    valuefree(val);
     
     /* Query and print */
     print("Created link: %s\n", cogatomstr(link));
-    print("Truth value: %s\n", cogtvstr(atomgettruth(link)));
+    print("Value: %s\n", cogvaluestr(atomgetvalue(link, key)));
     
     plan9cogfree(p9c);
     exits(nil);
 }
 ```
 
-### PLN Inference
+### TLN Inference
 
 ```c
 #include <u.h>
@@ -215,26 +221,42 @@ void
 main(int argc, char **argv)
 {
     Plan9Cog *p9c;
-    TruthValue tv1, tv2, result;
+    AtomSpace *as;
+    Atom *a, *b, *c, *ab, *bc, *key;
+    Atom *outgoing[2];
+    int n;
     
     p9c = plan9coginit();
+    if(p9c == nil)
+        sysfatal("plan9coginit: %r");
+    as = p9c->atomspace;
     
-    /* Set up truth values */
-    tv1.strength = 0.9;
-    tv1.confidence = 0.8;
-    tv1.count = 10;
+    /* A chain of implications A -> B -> C */
+    a = atomcreate(as, ConceptNode, "A");
+    b = atomcreate(as, ConceptNode, "B");
+    c = atomcreate(as, ConceptNode, "C");
     
-    tv2.strength = 0.8;
-    tv2.confidence = 0.7;
-    tv2.count = 8;
+    outgoing[0] = a;
+    outgoing[1] = b;
+    ab = linkcreate(as, ImplicationLink, outgoing, 2);
+    outgoing[0] = b;
+    outgoing[1] = c;
+    bc = linkcreate(as, ImplicationLink, outgoing, 2);
     
-    /* Apply deduction */
-    result = plndeduction(tv1, tv2);
-    print("Deduction result: %s\n", cogtvstr(result));
+    /* Each link carries one weight under the default key */
+    key = tlnweightkey(as);
+    atomsetweight(ab, key, 0.9);
+    atomsetweight(bc, key, 0.85);
     
-    /* Apply revision */
-    result = plnrevision(tv1, tv2);
-    print("Revision result: %s\n", cogtvstr(result));
+    /*
+     * The built-in rule is the tensor equation
+     *   Imp[x,z] = step(sum_y Imp[x,y] * Imp[y,z])
+     * so forward chaining derives A -> C.
+     */
+    n = tlnforward(p9c->tln, 0);
+    print("Derived %d links\n", n);
+    print("A -> C: %g\n", tlnquery(p9c->tln, ImplicationLink, a, c));
+    print("C -> A: %g (no link)\n", tlnquery(p9c->tln, ImplicationLink, c, a));
     
     plan9cogfree(p9c);
     exits(nil);
@@ -298,29 +320,38 @@ main(int argc, char **argv)
 - `Atom* linkcreate(AtomSpace *as, int type, Atom **outgoing, int n)` - Create link
 - `Atom* atomfind(AtomSpace *as, ulong id)` - Find atom by ID
 - `int atomdelete(AtomSpace *as, ulong id)` - Delete atom
-- `TruthValue atomgettruth(Atom *a)` - Get truth value
-- `void atomsettruth(Atom *a, TruthValue tv)` - Set truth value
+- `Value* valuenew(double *v, int n)` - Create a Value (a vector of n floats, copied from v)
+- `void valuefree(Value *val)` - Free a Value
+- `int atomsetvalue(Atom *a, Atom *key, Value *val)` - Store a copy of val on the atom under key; nil removes the key
+- `Value* atomgetvalue(Atom *a, Atom *key)` - Get the Value under key (nil if none; owned by the atom)
 - `AttentionValue atomgetattention(Atom *a)` - Get attention value
 - `void atomsetattention(Atom *a, AttentionValue av)` - Set attention value
 - `Atom** atomquery(AtomSpace *as, AtomPredicate pred, void *arg, int *n)` - Query atoms
 - `Atom** atomgetincoming(AtomSpace *as, Atom *a, int *n)` - Get incoming links
 - `Atom** atommatch(AtomSpace *as, Pattern *pat, int *n)` - Pattern matching
 
-### PLN API
+### TLN API
 
-- `PlnInference* plninit(AtomSpace *as)` - Initialize PLN
-- `void plnfree(PlnInference *pln)` - Free PLN
-- `void plnaddrule(PlnInference *pln, PlnRule *rule)` - Add inference rule
-- `TruthValue plndeduction(TruthValue a, TruthValue b)` - Deduction formula
-- `TruthValue plninduction(TruthValue a, TruthValue b)` - Induction formula
-- `TruthValue plnabduction(TruthValue a, TruthValue b)` - Abduction formula
-- `TruthValue plnrevision(TruthValue a, TruthValue b)` - Revision formula
-- `TruthValue plnand(TruthValue a, TruthValue b)` - AND formula
-- `TruthValue plnor(TruthValue a, TruthValue b)` - OR formula
-- `TruthValue plnnot(TruthValue a)` - NOT formula
-- `TruthValue plneval(PlnInference *pln, Atom *query)` - Direct evaluation
-- `Atom** plnforward(PlnInference *pln, Atom *target, int maxsteps, int *n)` - Forward chaining
-- `Atom** plnbackward(PlnInference *pln, Atom *goal, int maxsteps, int *n)` - Backward chaining
+Link weights:
+
+- `Atom* tlnweightkey(AtomSpace *as)` - Find or create the default weight key, `(Predicate "weight")`, the key the cogfs `tln` file uses
+- `double atomweight(Atom *a, Atom *key)` - Weight of a link: its one-float Value under key, 1.0 if it has none
+- `int atomsetweight(Atom *a, Atom *key, double w)` - Set the weight of a link
+
+AtomSpace <-> tensor bridge:
+
+- `AtomIndex* atomindexbuild(AtomSpace *as)` - Number the atoms that relations are indexed by
+- `TensorRelation* atomrelbuild(AtomSpace *as, AtomIndex *ix, int linktype, Atom *key)` - Relation tensor of a link type; entry [i,j] is the weight of the link from atom i to atom j
+- `int atomrelstore(TensorRelation *rel, AtomSpace *as, AtomIndex *ix, int linktype, Atom *key, double threshold)` - Write entries above threshold back as links, raising the weight of a link that exists when the entry is greater; returns the number of links made or raised
+- `Atom* atomrelfindlink(AtomSpace *as, int linktype, Atom *x, Atom *y)` - Find the link of a type from x to y
+
+Inference:
+
+- `TlnInference* tlninit(AtomSpace *as)` - Initialize TLN with transitivity of InheritanceLink and ImplicationLink, as `TensorClamp` rules: the sum of products of weights, kept between 0 and 1, as in the cogfs `tln`
+- `void tlnfree(TlnInference *tln)` - Free TLN
+- `TlnRule* tlnaddrule(TlnInference *tln, char *name, int head, int body0, int body1, int nonlin)` - Add the rule Head[x,z] = f(sum_y Body0[x,y] * Body1[y,z]), with f `TensorClamp` (the sum kept between 0 and 1), `TensorStep` (Boolean), `TensorSigmoid` (soft) or `TensorNoOp` (the raw sum)
+- `int tlnforward(TlnInference *tln, int maxsteps)` - Forward chaining until no weight rises; returns the number of links made or raised
+- `double tlnquery(TlnInference *tln, int linktype, Atom *x, Atom *y)` - Weight of the link from x to y, 0 if there is none
 
 ### ECAN API
 
@@ -341,7 +372,8 @@ main(int argc, char **argv)
 - `void cogprint(char *fmt, ...)` - Print cognitive information
 - `void cogdebug(int level, char *fmt, ...)` - Debug output
 - `char* cogatomstr(Atom *a)` - Convert atom to string
-- `char* cogtvstr(TruthValue tv)` - Convert truth value to string
+- `char* cogvaluestr(Value *val)` - Convert a Value to a string `(v1 v2 ...)`
+- `char* cogvaluesstr(Atom *a)` - Convert all values of an atom to a string `key=(v1 ...) key=(...)`
 
 ## Examples
 
@@ -378,13 +410,13 @@ result = cogreactorresult(cfr);
 - Large knowledge bases may require cognitive memory optimization
 - ECAN attention decay should be tuned for workload
 - Pattern matching complexity depends on pattern structure
-- PLN inference depth affects performance
+- TLN forward chaining cost grows with the cube of the number of indexed atoms
 
 ## Troubleshooting
 
 ### Build Errors
 
-- Ensure all libraries are built in order: libatomspace, libpln, libplan9cog
+- Ensure all libraries are built in order: libatomspace, libtensorlogic, libplan9cog
 - Check that headers are installed in `/sys/include/plan9cog/`
 
 ### Runtime Errors
@@ -407,7 +439,7 @@ result = cogreactorresult(cfr);
 
 - OpenCog Collection: https://opencog.org
 - Plan 9 from Bell Labs: http://plan9.bell-labs.com/plan9/
-- Probabilistic Logic Networks: PLN book by Ben Goertzel et al.
+- Tensor Logic: https://tensor-logic.org
 - Economic Attention Networks: ECAN papers by Ben Goertzel
 
 ## License

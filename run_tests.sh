@@ -50,7 +50,7 @@ echo ""
 
 # Check header files exist
 echo "Header Files:"
-for f in atomspace.h pln.h cogvm.h tensorlogic.h; do
+for f in atomspace.h cogvm.h tensorlogic.h; do
     if [ -f "sys/include/plan9cog/$f" ]; then
         test_pass "$f exists"
     else
@@ -78,17 +78,6 @@ for f in atomspace.c pattern.c serialize.c; do
     fi
 done
 
-# Check libpln
-echo ""
-echo "libpln:"
-for f in pln.c ure.c; do
-    if [ -f "sys/src/libpln/$f" ]; then
-        test_pass "$f exists"
-    else
-        test_fail "$f missing"
-    fi
-done
-
 # Check libplan9cog
 echo ""
 echo "libplan9cog:"
@@ -103,7 +92,7 @@ done
 # Check libtensorlogic
 echo ""
 echo "libtensorlogic:"
-for f in tensor.c einsum.c nonlinear.c logic.c embedding.c kernel.c graphmodel.c plnintegration.c; do
+for f in tensor.c einsum.c nonlinear.c logic.c embedding.c kernel.c graphmodel.c atomrel.c tln.c; do
     if [ -f "sys/src/libtensorlogic/$f" ]; then
         test_pass "$f exists"
     else
@@ -117,7 +106,7 @@ echo ""
 
 # Check test files
 echo "Unit Tests:"
-for f in test_atomspace.c test_pln.c test_ecan.c test_ure.c test_machspace.c test_pattern.c test_integration.c; do
+for f in test_atomspace.c test_tln.c test_ecan.c test_machspace.c test_pattern.c test_integration.c; do
     if [ -f "sys/src/test/$f" ]; then
         test_pass "$f exists"
     else
@@ -141,7 +130,7 @@ echo ""
 
 # Check mkfiles
 echo "Build Files:"
-for d in libatomspace libpln libplan9cog libtensorlogic; do
+for d in libatomspace libplan9cog libtensorlogic; do
     if [ -f "sys/src/$d/mkfile" ]; then
         test_pass "sys/src/$d/mkfile exists"
     else
@@ -163,7 +152,7 @@ echo ""
 echo "Checking for incomplete implementations (TODO markers):"
 
 todo_count=0
-for f in sys/src/libatomspace/*.c sys/src/libpln/*.c sys/src/libplan9cog/*.c sys/src/libtensorlogic/*.c; do
+for f in sys/src/libatomspace/*.c sys/src/libplan9cog/*.c sys/src/libtensorlogic/*.c; do
     if [ -f "$f" ]; then
         count=$(grep -c "TODO" "$f" 2>/dev/null || echo 0)
         count=${count:-0}
@@ -188,7 +177,7 @@ echo ""
 echo "Code Statistics:"
 total_loc=0
 
-for dir in sys/src/libatomspace sys/src/libpln sys/src/libplan9cog sys/src/libtensorlogic; do
+for dir in sys/src/libatomspace sys/src/libplan9cog sys/src/libtensorlogic; do
     if [ -d "$dir" ]; then
         loc=$(wc -l $dir/*.c 2>/dev/null | tail -1 | awk '{print $1}')
         loc=${loc:-0}
@@ -213,7 +202,7 @@ echo ""
 
 # Count function declarations in headers
 echo "API Functions:"
-for h in sys/include/plan9cog/atomspace.h sys/include/plan9cog/pln.h sys/include/plan9cog/tensorlogic.h sys/include/plan9cog.h; do
+for h in sys/include/plan9cog/atomspace.h sys/include/plan9cog/tensorlogic.h sys/include/plan9cog.h; do
     if [ -f "$h" ]; then
         funcs=$(grep -E "^[a-zA-Z].*\(" "$h" 2>/dev/null | wc -l)
         echo "  $(basename $h): ~$funcs function declarations"

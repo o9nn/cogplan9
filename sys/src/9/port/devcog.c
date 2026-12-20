@@ -10,10 +10,13 @@
  * Files exposed:
  *   #Σ/clone     - Allocate new cognitive context
  *   #Σ/atomspace - Kernel AtomSpace operations
- *   #Σ/pln       - Kernel PLN inference
+ *   #Σ/tln       - Kernel TLN inference
  *   #Σ/ecan      - Kernel attention allocation
  *   #Σ/cogvm     - Cognitive VM state
  *   #Σ/stats     - Cognitive statistics
+ *
+ * The AtomSpace is the one kernel AtomSpace of cogatom.c
+ * (CogAtom/CogAtomSpace in portdat.h), used through portfns.h.
  */
 
 #include	"u.h"
@@ -23,40 +26,13 @@
 #include	"fns.h"
 #include	"../port/error.h"
 
-/* Cognitive Atom - Fundamental unit of knowledge in kernel */
-typedef struct CogAtom CogAtom;
-struct CogAtom
-{
-	ulong	id;		/* Unique atom ID */
-	int	type;		/* Atom type (node/link) */
-	char	name[256];	/* Atom name */
-	CogAtom	**outgoing;	/* Outgoing atoms (for links) */
-	int	noutgoing;	/* Number of outgoing atoms */
-	float	tvstrength;	/* Truth value strength */
-	float	tvconf;		/* Truth value confidence */
-	short	sti;		/* Short-term importance */
-	short	lti;		/* Long-term importance */
-	Lock;
-};
-
-/* Kernel AtomSpace - Global hypergraph knowledge base */
-typedef struct KernelAtomSpace KernelAtomSpace;
-struct KernelAtomSpace
-{
-	CogAtom	**atoms;	/* Array of atoms */
-	int	natoms;		/* Number of atoms */
-	int	maxatoms;	/* Maximum capacity */
-	ulong	nextid;		/* Next atom ID */
-	QLock;			/* AtomSpace lock */
-};
-
 /* Cognitive Context - Per-process cognitive state */
 typedef struct CogContext CogContext;
 struct CogContext
 {
 	int	ref;		/* Reference count */
 	int	ctxid;		/* Context ID */
-	KernelAtomSpace *as;	/* AtomSpace reference */
+	CogAtomSpace *as;	/* AtomSpace reference */
 	short	stitotal;	/* STI budget */
 	short	ltitotal;	/* LTI budget */
 	Lock;
@@ -68,7 +44,6 @@ struct CogVMState
 {
 	int	running;	/* VM running flag */
 	ulong	cycles;		/* Cognitive cycles executed */
-	ulong	inferences;	/* Inferences performed */
 	ulong	allocations;	/* Attention allocations */
 	Lock;
 };
@@ -87,7 +62,7 @@ enum
 	Qdir = 0,
 	Qclone,
 	Qatomspace,
-	Qpln,
+	Qtln,
 	Qecan,
 	Qcogvm,
 	Qstats,
@@ -102,7 +77,7 @@ static Dirtab cogdir[] =
 	".",		{Qdir, 0, QTDIR},	0,	DMDIR|0555,
 	"clone",	{Qclone},		0,	0666,
 	"atomspace",	{Qatomspace},		0,	0666,
-	"pln",		{Qpln},			0,	0666,
+	"tln",		{Qtln},			0,	0666,
 	"ecan",		{Qecan},		0,	0666,
 	"cogvm",	{Qcogvm},		0,	0444,
 	"stats",	{Qstats},		0,	0444,
@@ -111,7 +86,6 @@ static Dirtab cogdir[] =
 
 /* Global kernel cognitive state */
 static struct {
-	KernelAtomSpace	atomspace;
 	CogVMState	vmstate;
 	CogContext	**contexts;
 	int		ncontexts;
@@ -119,108 +93,27 @@ static struct {
 	QLock;
 } cogkernel;
 
-static char Enomem[] = "out of cognitive memory";
+static char Ecogmem[] = "out of cognitive memory";
 static char Ebadcmd[] = "bad cognitive command";
+static char Enoatom[] = "atom not found";
 
-/* Initialize kernel AtomSpace */
-static void
-cogatomspaceinit(void)
-{
-	KernelAtomSpace *as;
+/* last result written to #Σ/tln, returned by reading it */
+static struct {
+	Lock;
+	char	buf[128];
+	char	fw[32];	/* a weight as text, under the same lock */
+} tlnresult;
 
-	as = &cogkernel.atomspace;
-	as->maxatoms = MaxAtoms;
-	as->atoms = malloc(MaxAtoms * sizeof(CogAtom*));
-	if(as->atoms == nil)
-		panic("cogatomspaceinit: no memory");
-	as->natoms = 0;
-	as->nextid = 1;
-}
-
-/* Create atom in kernel AtomSpace */
+/* Find atom by ID string */
 static CogAtom*
-cogatomcreate(int type, char *name)
+atomarg(char *s)
 {
-	KernelAtomSpace *as;
-	CogAtom *atom;
+	CogAtom *a;
 
-	as = &cogkernel.atomspace;
-	qlock(as);
-	if(as->natoms >= as->maxatoms) {
-		qunlock(as);
-		error(Enomem);
-	}
-
-	atom = malloc(sizeof(CogAtom));
-	if(atom == nil) {
-		qunlock(as);
-		error(Enomem);
-	}
-
-	atom->id = as->nextid++;
-	atom->type = type;
-	if(name)
-		strncpy(atom->name, name, sizeof(atom->name)-1);
-	atom->outgoing = nil;
-	atom->noutgoing = 0;
-	atom->tvstrength = 0.5;
-	atom->tvconf = 0.5;
-	atom->sti = 0;
-	atom->lti = 0;
-
-	as->atoms[as->natoms++] = atom;
-	qunlock(as);
-
-	return atom;
-}
-
-/* Find atom by ID */
-static CogAtom*
-cogatomfind(ulong id)
-{
-	KernelAtomSpace *as;
-	int i;
-
-	as = &cogkernel.atomspace;
-	qlock(as);
-	for(i = 0; i < as->natoms; i++) {
-		if(as->atoms[i]->id == id) {
-			qunlock(as);
-			return as->atoms[i];
-		}
-	}
-	qunlock(as);
-	return nil;
-}
-
-/* PLN deduction at kernel level */
-static void
-cogplndeduction(CogAtom *ab, CogAtom *bc, float *strength, float *conf)
-{
-	*strength = ab->tvstrength * bc->tvstrength;
-	*conf = ab->tvconf * bc->tvconf;
-	cogkernel.vmstate.inferences++;
-}
-
-/* ECAN attention update */
-static void
-cogecanupdate(void)
-{
-	KernelAtomSpace *as;
-	int i;
-
-	as = &cogkernel.atomspace;
-	qlock(as);
-	
-	/* Decay all attention values */
-	for(i = 0; i < as->natoms; i++) {
-		CogAtom *a = as->atoms[i];
-		if(a->sti > 0)
-			a->sti--;
-	}
-	
-	cogkernel.vmstate.allocations++;
-	qunlock(as);
+	a = cogfind(strtoul(s, nil, 0));
+	if(a == nil)
+		error(Enoatom);
+	return a;
 }
 
 /* Cognitive VM cycle */
@@ -235,10 +128,9 @@ cogvmcycle(void)
 static void
 coginit(void)
 {
-	cogatomspaceinit();
+	cogatomspaceinit();	/* no-op if main already did it */
 	cogkernel.vmstate.running = 1;
 	cogkernel.vmstate.cycles = 0;
-	cogkernel.vmstate.inferences = 0;
 	cogkernel.vmstate.allocations = 0;
 	cogkernel.maxcontexts = 1024;
 	cogkernel.contexts = malloc(cogkernel.maxcontexts * sizeof(CogContext*));
@@ -248,7 +140,7 @@ coginit(void)
 static Chan*
 cogattach(char *spec)
 {
-	return devattach('Σ', spec);
+	return devattach(L'Σ', spec);
 }
 
 static Walkqid*
@@ -278,8 +170,11 @@ static long
 cogread(Chan *c, void *va, long n, vlong off)
 {
 	char *buf, *p, *e;
-	KernelAtomSpace *as;
-	int i;
+	CogAtomSpace *as;
+	CogAtom **focus;
+	ulong i;
+	int nfocus;
+	char tln[sizeof tlnresult.buf];
 
 	switch((ulong)c->qid.path) {
 	case Qdir:
@@ -288,20 +183,44 @@ cogread(Chan *c, void *va, long n, vlong off)
 	case Qatomspace:
 		buf = malloc(8192);
 		if(buf == nil)
-			error(Enomem);
+			error(Ecogmem);
 		p = buf;
 		e = buf + 8192;
 		
-		as = &cogkernel.atomspace;
-		qlock(as);
-		p = seprint(p, e, "atoms: %d/%d\n", as->natoms, as->maxatoms);
+		as = cogatomspace();
+		lock(as);
+		p = seprint(p, e, "atoms: %lud/%lud\n", as->natoms, as->maxatoms);
 		for(i = 0; i < as->natoms && i < 100; i++) {
 			CogAtom *a = as->atoms[i];
-			p = seprint(p, e, "atom %ld: type=%d name=%s tv=(%.2f,%.2f) av=(%d,%d)\n",
-				a->id, a->type, a->name, a->tvstrength, a->tvconf, a->sti, a->lti);
+			char fw[32];
+
+			p = seprint(p, e, "atom %lud: type=%d name=%s weight=%s av=(%d,%d)\n",
+				a->id, a->type, a->name, cogftoa(fw, sizeof fw, a->weight, 2), a->sti, a->lti);
 		}
-		qunlock(as);
+		unlock(as);
 		
+		n = readstr(off, va, n, buf);
+		free(buf);
+		return n;
+
+	case Qtln:
+		/* copy out first: readstr may fault on user memory */
+		lock(&tlnresult);
+		memmove(tln, tlnresult.buf, sizeof tln);
+		unlock(&tlnresult);
+		return readstr(off, va, n, tln);
+
+	case Qecan:
+		buf = malloc(8192);
+		if(buf == nil)
+			error(Ecogmem);
+		p = buf;
+		e = buf + 8192;
+		focus = cogecanfocus(&nfocus);
+		p = seprint(p, e, "focus: %d\n", nfocus);
+		for(i = 0; i < nfocus; i++)
+			p = seprint(p, e, "atom %lud: sti=%d\n", focus[i]->id, focus[i]->sti);
+		free(focus);
 		n = readstr(off, va, n, buf);
 		free(buf);
 		return n;
@@ -309,11 +228,11 @@ cogread(Chan *c, void *va, long n, vlong off)
 	case Qcogvm:
 		buf = malloc(1024);
 		if(buf == nil)
-			error(Enomem);
+			error(Ecogmem);
 		lock(&cogkernel.vmstate);
-		seprint(buf, buf+1024, "running: %d\ncycles: %ld\ninferences: %ld\nallocations: %ld\n",
+		seprint(buf, buf+1024, "running: %d\ncycles: %lud\ninferences: %lud\nallocations: %lud\n",
 			cogkernel.vmstate.running, cogkernel.vmstate.cycles,
-			cogkernel.vmstate.inferences, cogkernel.vmstate.allocations);
+			cogtlninferences(), cogkernel.vmstate.allocations);
 		unlock(&cogkernel.vmstate);
 		n = readstr(off, va, n, buf);
 		free(buf);
@@ -322,25 +241,26 @@ cogread(Chan *c, void *va, long n, vlong off)
 	case Qstats:
 		buf = malloc(2048);
 		if(buf == nil)
-			error(Enomem);
-		as = &cogkernel.atomspace;
-		qlock(as);
+			error(Ecogmem);
+		as = cogatomspace();
+		lock(as);
+		i = as->natoms;
+		unlock(as);
 		seprint(buf, buf+2048, 
 			"Kernel Cognitive Statistics\n"
 			"===========================\n"
 			"AtomSpace:\n"
-			"  Total atoms: %d\n"
-			"  Max atoms: %d\n"
-			"  Memory: %ld KB\n"
+			"  Total atoms: %lud\n"
+			"  Max atoms: %lud\n"
+			"  Memory: %lud KB\n"
 			"Cognitive VM:\n"
-			"  Cycles: %ld\n"
-			"  Inferences: %ld\n"
-			"  Attention updates: %ld\n"
+			"  Cycles: %lud\n"
+			"  Inferences: %lud\n"
+			"  Attention updates: %lud\n"
 			"Contexts: %d\n",
-			as->natoms, as->maxatoms, (as->natoms * sizeof(CogAtom)) / 1024,
-			cogkernel.vmstate.cycles, cogkernel.vmstate.inferences,
+			i, as->maxatoms, (i * sizeof(CogAtom)) / 1024,
+			cogkernel.vmstate.cycles, cogtlninferences(),
 			cogkernel.vmstate.allocations, cogkernel.ncontexts);
-		qunlock(as);
 		n = readstr(off, va, n, buf);
 		free(buf);
 		return n;
@@ -353,11 +273,11 @@ cogread(Chan *c, void *va, long n, vlong off)
 static long
 cogwrite(Chan *c, void *va, long n, vlong)
 {
-	char *cmd, *p;
+	char *cmd;
 	Cmdbuf *cb;
-	CogAtom *atom, *ab, *bc;
-	float strength, conf;
-	int type;
+	CogAtom *atom, *ab, *bc, *in[2], *res[MAXINFERATOMS];
+	int type, nres;
+	float w;
 
 	switch((ulong)c->qid.path) {
 	case Qatomspace:
@@ -366,23 +286,41 @@ cogwrite(Chan *c, void *va, long n, vlong)
 			free(cb);
 			nexterror();
 		}
+		if(cb->nf < 1)
+			error(Ebadcmd);
 		cmd = cb->f[0];
 		
 		if(strcmp(cmd, "create") == 0) {
 			if(cb->nf < 3)
 				error(Ebadcmd);
 			type = atoi(cb->f[1]);
-			atom = cogatomcreate(type, cb->f[2]);
+			atom = cogcreate(type, cb->f[2]);
+			if(atom == nil)
+				error(Ecogmem);
 			cogvmcycle();
 		}
-		else if(strcmp(cmd, "settruth") == 0) {
+		else if(strcmp(cmd, "link") == 0) {
+			/* link type id0 id1: a binary link, the shape TLN joins */
 			if(cb->nf < 4)
 				error(Ebadcmd);
-			atom = cogatomfind(atoi(cb->f[1]));
+			type = atoi(cb->f[1]);
+			in[0] = atomarg(cb->f[2]);
+			in[1] = atomarg(cb->f[3]);
+			atom = coglink(type, in, 2);
 			if(atom == nil)
-				error("atom not found");
-			atom->tvstrength = atof(cb->f[2]);
-			atom->tvconf = atof(cb->f[3]);
+				error(Ecogmem);
+			cogvmcycle();
+		}
+		else if(strcmp(cmd, "setweight") == 0) {
+			if(cb->nf < 3)
+				error(Ebadcmd);
+			atom = atomarg(cb->f[1]);
+			atom->weight = cogstrtof(cb->f[2]);
+		}
+		else if(strcmp(cmd, "delete") == 0) {
+			if(cb->nf < 2)
+				error(Ebadcmd);
+			cogdelete(atomarg(cb->f[1]));
 		}
 		else
 			error(Ebadcmd);
@@ -391,22 +329,36 @@ cogwrite(Chan *c, void *va, long n, vlong)
 		free(cb);
 		break;
 
-	case Qpln:
+	case Qtln:
 		cb = parsecmd(va, n);
 		if(waserror()) {
 			free(cb);
 			nexterror();
 		}
+		if(cb->nf < 1)
+			error(Ebadcmd);
 		cmd = cb->f[0];
 		
 		if(strcmp(cmd, "deduction") == 0) {
 			if(cb->nf < 3)
 				error(Ebadcmd);
-			ab = cogatomfind(atoi(cb->f[1]));
-			bc = cogatomfind(atoi(cb->f[2]));
-			if(ab == nil || bc == nil)
-				error("atoms not found");
-			cogplndeduction(ab, bc, &strength, &conf);
+			ab = atomarg(cb->f[1]);
+			bc = atomarg(cb->f[2]);
+			in[0] = ab;
+			in[1] = bc;
+			nres = cogtlninfer(TlnDeduction, in, 2, res);
+			lock(&tlnresult);
+			if(nres > 0)
+				snprint(tlnresult.buf, sizeof tlnresult.buf, "deduction %lud %lud -> %lud weight %s\n",
+					ab->id, bc->id, res[0]->id,
+					cogftoa(tlnresult.fw, sizeof tlnresult.fw, res[0]->weight, 4));
+			else{
+				/* not a chain AB, BC: just the product, one term of the join */
+				w = cogtlnjoin(ab, bc);
+				snprint(tlnresult.buf, sizeof tlnresult.buf, "join %lud %lud = %s\n",
+					ab->id, bc->id, cogftoa(tlnresult.fw, sizeof tlnresult.fw, w, 4));
+			}
+			unlock(&tlnresult);
 			cogvmcycle();
 		}
 		else
@@ -422,20 +374,25 @@ cogwrite(Chan *c, void *va, long n, vlong)
 			free(cb);
 			nexterror();
 		}
+		if(cb->nf < 1)
+			error(Ebadcmd);
 		cmd = cb->f[0];
 		
 		if(strcmp(cmd, "update") == 0) {
 			cogecanupdate();
+			lock(&cogkernel.vmstate);
+			cogkernel.vmstate.allocations++;
+			unlock(&cogkernel.vmstate);
 			cogvmcycle();
 		}
 		else if(strcmp(cmd, "allocate") == 0) {
 			if(cb->nf < 3)
 				error(Ebadcmd);
-			atom = cogatomfind(atoi(cb->f[1]));
-			if(atom == nil)
-				error("atom not found");
-			atom->sti += atoi(cb->f[2]);
+			atom = atomarg(cb->f[1]);
+			cogecanstimulate(atom, atoi(cb->f[2]));
+			lock(&cogkernel.vmstate);
 			cogkernel.vmstate.allocations++;
+			unlock(&cogkernel.vmstate);
 			cogvmcycle();
 		}
 		else
@@ -451,6 +408,8 @@ cogwrite(Chan *c, void *va, long n, vlong)
 			free(cb);
 			nexterror();
 		}
+		if(cb->nf < 1)
+			error(Ebadcmd);
 		cmd = cb->f[0];
 		
 		if(strcmp(cmd, "start") == 0) {
@@ -464,23 +423,10 @@ cogwrite(Chan *c, void *va, long n, vlong)
 			unlock(&cogkernel.vmstate);
 		}
 		else if(strcmp(cmd, "reset") == 0) {
-			int i;
-			qlock(&cogkernel.atomspace);
-			/* Free all atoms */
-			for(i = 0; i < cogkernel.atomspace.natoms; i++) {
-				if(cogkernel.atomspace.atoms[i]) {
-					if(cogkernel.atomspace.atoms[i]->outgoing)
-						free(cogkernel.atomspace.atoms[i]->outgoing);
-					free(cogkernel.atomspace.atoms[i]);
-					cogkernel.atomspace.atoms[i] = nil;
-				}
-			}
-			cogkernel.atomspace.natoms = 0;
-			cogkernel.atomspace.nextid = 1;
-			qunlock(&cogkernel.atomspace);
+			/* Free all atoms; also zeroes the inference count */
+			cogatomspacereset();
 			lock(&cogkernel.vmstate);
 			cogkernel.vmstate.cycles = 0;
-			cogkernel.vmstate.inferences = 0;
 			cogkernel.vmstate.allocations = 0;
 			unlock(&cogkernel.vmstate);
 		}
@@ -499,7 +445,7 @@ cogwrite(Chan *c, void *va, long n, vlong)
 }
 
 Dev cogdevtab = {
-	'Σ',
+	L'Σ',
 	"cog",
 
 	devreset,

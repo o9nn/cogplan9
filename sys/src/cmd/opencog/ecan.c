@@ -119,7 +119,7 @@ focus(Space *sp, int n, Buf *out)
 	sort(v, nv);
 	for(i = 0; i < nv && i < n; i++){
 		bufprint(out, "%d ", v[i]->sti);
-		printatom(out, v[i], 0);
+		printatom(out, v[i]);
 		bufadd(out, "\n", 1);
 	}
 	free(v);
@@ -153,7 +153,7 @@ ecanreq(Space *sp, char *cmd, Buf *out)
 		sp->funds -= n;
 		a->sti += n;
 		bufprint(out, "%d ", a->sti);
-		printatom(out, a, 0);
+		printatom(out, a);
 		bufadd(out, "\n", 1);
 		return nil;
 	}

@@ -7,8 +7,8 @@
  * 
  * Architecture:
  *   Layer 1: Plan9 Kernel with Cognitive Extensions
- *   Layer 2: Cognitive Services (AtomSpace, PLN, ECAN)
- *   Layer 3: AGI Research Platform (URE, Pattern Mining)
+ *   Layer 2: Cognitive Services (AtomSpace, TLN, ECAN)
+ *   Layer 3: AGI Research Platform (Tensor Logic, Pattern Mining)
  */
 
 #ifndef _PLAN9COG_H_
@@ -19,9 +19,8 @@
 
 /* Core cognitive components */
 #include <plan9cog/atomspace.h>		/* Hypergraph knowledge representation */
-#include <plan9cog/pln.h>		/* Probabilistic Logic Networks */
 #include <plan9cog/cogvm.h>		/* Cognitive VM extensions */
-#include <plan9cog/tensorlogic.h>	/* Tensor Logic reasoning */
+#include <plan9cog/tensorlogic.h>	/* Tensor Logic Networks */
 #include <plan9cog/openpsi.h>		/* OpenPsi goal-directed behavior */
 #include <plan9cog/temporal.h>		/* Temporal reasoning */
 
@@ -29,7 +28,7 @@
 typedef struct Plan9Cog Plan9Cog;
 struct Plan9Cog {
 	AtomSpace *atomspace;	/* Global AtomSpace */
-	PlnInference *pln;	/* PLN inference engine */
+	TlnInference *tln;	/* TLN inference engine */
 	CogMemory *cogmem;	/* Cognitive memory manager */
 	int initialized;	/* Initialization flag */
 	Lock;			/* System lock */
@@ -45,8 +44,8 @@ enum {
 	/* File server cognitive operations */
 	Tcogatom = 100,		/* Create/query atom */
 	Rcogatom,
-	Tcogpln,		/* PLN inference */
-	Rcogpln,
+	Tcogtln,		/* TLN inference */
+	Rcogtln,
 	Tcogecan,		/* ECAN attention allocation */
 	Rcogecan,
 	Tcogpattern,		/* Pattern matching */
@@ -170,7 +169,8 @@ void		cogprint(char *fmt, ...);
 void		cogdebug(int level, char *fmt, ...);
 char*		cogatomstr(Atom *a);
 char*		cogpatternstr(Pattern *pat);
-char*		cogtvstr(TruthValue tv);
+char*		cogvaluestr(Value *val);	/* "(v1 v2 ...)" */
+char*		cogvaluesstr(Atom *a);		/* "key=(v1 ...) key=(...)" */
 
 /* System information */
 typedef struct CogInfo CogInfo;

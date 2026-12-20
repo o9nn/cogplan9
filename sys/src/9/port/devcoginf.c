@@ -1,7 +1,7 @@
 /*
  * devcoginf - Inference Debugging Interface
  * 
- * Provides file-based interface for debugging PLN inference.
+ * Provides file-based interface for debugging TLN inference.
  * Exposes inference state, traces, and breakpoints.
  * 
  * Files exposed:
@@ -69,7 +69,7 @@ struct InfSession
 	
 	/* Result */
 	ulong	resultatom;	/* Result atom ID */
-	float	confidence;	/* Result confidence */
+	float	weight;		/* Weight of the result link */
 	
 	/* Control */
 	int	paused;		/* Paused flag */
@@ -119,6 +119,8 @@ struct InfDebug
 };
 
 static InfDebug *infdbg;
+
+void	coginftrace(char*, ...);
 
 /*
  * Initialize inference debugging
@@ -178,10 +180,10 @@ coginfstart(ulong goalatom)
 	s->nsteps = 0;
 	
 	s->resultatom = 0;
-	s->confidence = 0.0;
+	s->weight = 0.0;
 	s->paused = 0;
 	s->step = 0;
-	s->starttime = nsec() / 1000;  /* Convert to µs */
+	s->starttime = todget(nil) / 1000;  /* Convert to µs */
 	s->endtime = 0;
 	s->rulesapplied = 0;
 	
@@ -199,9 +201,10 @@ coginfstart(ulong goalatom)
  * Complete inference session
  */
 void
-coginfcomplete(int infid, ulong resultatom, float confidence)
+coginfcomplete(int infid, ulong resultatom, float weight)
 {
 	InfSession *s;
+	char fw[32];
 	int i;
 	
 	if(infdbg == nil)
@@ -215,8 +218,8 @@ coginfcomplete(int infid, ulong resultatom, float confidence)
 			lock(s);
 			s->state = InfComplete;
 			s->resultatom = resultatom;
-			s->confidence = confidence;
-			s->endtime = nsec() / 1000;
+			s->weight = weight;
+			s->endtime = todget(nil) / 1000;
 			unlock(s);
 			
 			infdbg->activeinferences--;
@@ -226,8 +229,8 @@ coginfcomplete(int infid, ulong resultatom, float confidence)
 	
 	qunlock(infdbg);
 	
-	coginftrace("Inference %d completed: atom %ld (%.3f)\n",
-		infid, resultatom, confidence);
+	coginftrace("Inference %d completed: atom %lud (%s)\n",
+		infid, resultatom, cogftoa(fw, sizeof fw, weight, 3));
 }
 
 /*
@@ -267,7 +270,7 @@ coginfstep(int infid, char *rule, ulong atomid, char *detail)
 		step->stepnum = s->nsteps;
 		strncpy(step->rule, rule, sizeof step->rule - 1);
 		step->atomid = atomid;
-		step->timestamp = nsec() / 1000;
+		step->timestamp = todget(nil) / 1000;
 		
 		if(detail != nil){
 			step->detail = smalloc(strlen(detail) + 1);
@@ -367,7 +370,7 @@ coginfreaddctive(char *buf, int bufsize)
 		s = infdbg->sessions[i];
 		lock(s);
 		
-		vlong elapsed = (s->endtime ? s->endtime : nsec() / 1000) - s->starttime;
+		vlong elapsed = (s->endtime ? s->endtime : todget(nil) / 1000) - s->starttime;
 		
 		p += snprint(p, bufsize - (p - buf), "%d %s %ld %d %ld %lld\n",
 			s->id,

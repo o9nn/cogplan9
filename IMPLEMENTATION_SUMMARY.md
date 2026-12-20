@@ -12,19 +12,19 @@ Plan9Cog is a complete AGI-enabled extension of the Plan 9 operating system that
 
 - **plan9cog.h** - Main system header integrating all components
 - **atomspace.h** - Hypergraph knowledge representation API
-- **pln.h** - Probabilistic Logic Networks API  
+- **tensorlogic.h** - Tensor and Tensor Logic Networks API
 - **cogvm.h** - Cognitive VM extensions and memory management
 
-### 2. Libraries (3 libraries, 10 source files)
+### 2. Libraries (3 libraries)
 
 **libatomspace** (`/sys/src/libatomspace/`)
 - `atomspace.c` - Core AtomSpace implementation with create/delete/find operations
 - `pattern.c` - Pattern matching engine for graph queries
 - `serialize.c` - Import/export functionality for AtomSpace persistence
 
-**libpln** (`/sys/src/libpln/`)
-- `pln.c` - PLN inference engine with deduction, induction, abduction, revision
-- `ure.c` - Unified Rule Engine for forward/backward chaining
+**libtensorlogic** (`/sys/src/libtensorlogic/`)
+- `atomrel.c` - AtomSpace <-> tensor bridge: link types as relation tensors, link weights
+- `tln.c` - TLN inference engine: rules as tensor equations, forward chaining
 
 **libplan9cog** (`/sys/src/libplan9cog/`)
 - `plan9cog.c` - Main system integration and initialization
@@ -36,16 +36,16 @@ Plan9Cog is a complete AGI-enabled extension of the Plan 9 operating system that
 
 **cogfs** (`/sys/src/cmd/cogfs/`)
 - Cognitive file server exposing AtomSpace operations via 9P protocol
-- Provides files: atoms, atomctl, pln, plnctl, ecan, ecanctl, pattern, stats, ctl
+- Provides files: atoms, atomctl, tln, tlnctl, ecan, ecanctl, pattern, stats, ctl
 - Mount at `/mnt/cog` for file-based cognitive operations
 
 **cogctl** (`/sys/src/cmd/cogctl/`)
 - Command-line cognitive system control utility
-- Operations: atom create/list/info, pln stats, ecan update/focus, system info
+- Operations: atom create/list/info, tln infer/stats, ecan update/focus, system info
 
 **cogdemo** (`/sys/src/cmd/cogdemo/`)
 - Comprehensive demonstration program
-- Shows AtomSpace, PLN, ECAN, and system capabilities
+- Shows AtomSpace, TLN, ECAN, and system capabilities
 - Interactive examples for learning Plan9Cog
 
 ### 4. Documentation (3 comprehensive guides)
@@ -73,17 +73,17 @@ Plan9Cog is a complete AGI-enabled extension of the Plan 9 operating system that
 
 - **Nodes**: ConceptNode, PredicateNode for concepts
 - **Links**: InheritanceLink, SimilarityLink for relationships
-- **Truth Values**: Probabilistic (strength, confidence, count)
+- **Values**: Key -> vector-of-floats table on every atom
 - **Attention Values**: Economic importance (STI, LTI, VLTI)
 - **Operations**: Create, find, query, pattern match, serialize
 
-### PLN - Probabilistic Logic Networks
+### TLN - Tensor Logic Networks
 
-- **Deduction**: A→B, B→C ⇒ A→C
-- **Induction**: A→B ⇒ B→A (with probability)
-- **Abduction**: A→B, B→C ⇒ C→A (with probability)
-- **Revision**: Combine evidence from multiple sources
-- **Boolean**: AND, OR, NOT with uncertainty propagation
+- **Relations**: A link type is a tensor indexed by atoms
+- **Weights**: One float per link, stored as a Value under a key atom
+- **Rules**: Head[x,z] = f(sum_y Body0[x,y] * Body1[y,z])
+- **Nonlinearity**: f is a step (Boolean), a sigmoid (soft) or nothing (raw sum)
+- **Forward chaining**: Derived entries are written back as links
 
 ### ECAN - Economic Attention Network
 
@@ -111,7 +111,7 @@ Plan9Cog is a complete AGI-enabled extension of the Plan 9 operating system that
 │  (cogfs - 9P file server)                       │
 ├─────────────────────────────────────────────────┤
 │  Cognitive Libraries                             │
-│  (libatomspace, libpln, libplan9cog)            │
+│  (libatomspace, libtensorlogic, libplan9cog)    │
 ├─────────────────────────────────────────────────┤
 │  Cognitive Extensions                            │
 │  (cogvm.h - memory management)                  │
@@ -127,7 +127,7 @@ Plan9Cog is a complete AGI-enabled extension of the Plan 9 operating system that
 ├── plan9cog.h                    # Main header
 └── plan9cog/
     ├── atomspace.h               # AtomSpace API
-    ├── pln.h                     # PLN API
+    ├── tensorlogic.h             # Tensor and TLN API
     └── cogvm.h                   # Cognitive VM
 
 /sys/src/
@@ -136,9 +136,9 @@ Plan9Cog is a complete AGI-enabled extension of the Plan 9 operating system that
 │   ├── pattern.c
 │   ├── serialize.c
 │   └── mkfile
-├── libpln/                       # PLN library
-│   ├── pln.c
-│   ├── ure.c
+├── libtensorlogic/               # Tensor logic library
+│   ├── atomrel.c
+│   ├── tln.c
 │   └── mkfile
 ├── libplan9cog/                  # Main library
 │   ├── plan9cog.c
@@ -213,14 +213,12 @@ void main(void) {
     Atom *outgoing[2] = {cat, animal};
     Atom *link = linkcreate(p9c->atomspace, InheritanceLink, outgoing, 2);
     
-    // Set truth value
-    TruthValue tv = {0.9, 0.8, 10};
-    atomsettruth(link, tv);
+    // Set the link weight
+    atomsetweight(link, tlnweightkey(p9c->atomspace), 0.9);
     
-    // PLN inference
-    TruthValue tv1 = {0.9, 0.8, 10};
-    TruthValue tv2 = {0.85, 0.75, 8};
-    TruthValue result = plndeduction(tv1, tv2);
+    // TLN inference: forward chaining over the rules
+    int nderived = tlnforward(p9c->tln, 0);
+    double w = tlnquery(p9c->tln, InheritanceLink, cat, animal);
     
     // ECAN attention
     EcanNetwork *ecan = ecaninit(p9c->atomspace, 1000, 1000);
@@ -269,7 +267,7 @@ On a real Plan 9 system:
 ```bash
 # Build libraries in order
 cd /sys/src/libatomspace && mk install
-cd /sys/src/libpln && mk install
+cd /sys/src/libtensorlogic && mk install
 cd /sys/src/libplan9cog && mk install
 
 # Build commands
@@ -291,7 +289,7 @@ Plan9Cog integrates seamlessly with Plan 9:
 ## Performance Characteristics
 
 - **AtomSpace**: O(1) create, O(n) find (needs hash table)
-- **PLN**: O(r*d) inference where r=rules, d=depth
+- **TLN**: O(r*s*n^3) forward chaining where r=rules, s=steps, n=indexed atoms
 - **ECAN**: O(n log n) update for sorting by attention
 - **Pattern Match**: O(n*m) where n=atoms, m=pattern size
 - **Thread Safety**: Lock-based with fine-grained locking
@@ -327,7 +325,7 @@ Plan9Cog integrates seamlessly with Plan 9:
 ## Related Work
 
 Plan9Cog builds on:
-- **OpenCog Collection**: AtomSpace, PLN, ECAN concepts
+- **OpenCog Collection**: AtomSpace, ECAN concepts
 - **HurdCog**: Cognitive OS on GNU Hurd
 - **Cognumach**: Cognitive Mach microkernel
 - **Plan 9**: Distributed systems architecture
@@ -336,7 +334,7 @@ Plan9Cog builds on:
 
 Plan9Cog successfully implements a comprehensive AGI-enabled operating system extension for Plan 9. All major components are complete:
 
-✓ Core cognitive computing libraries (AtomSpace, PLN, ECAN)
+✓ Core cognitive computing libraries (AtomSpace, TLN, ECAN)
 ✓ System integration and management (Plan9Cog library)
 ✓ File-based interface (cogfs file server)
 ✓ Command-line tools (cogctl, cogdemo)

@@ -30,7 +30,7 @@ The difference:
 |---------|--------|---------|
 | `cogthink` | 90 | Execute cognitive operation |
 | `cogwait` | 91 | Wait for cognitive result |
-| `coginfer` | 92 | Perform PLN inference |
+| `coginfer` | 92 | Perform TLN inference |
 | `cogfocus` | 93 | Set attention focus |
 | `cogspread` | 94 | Spread activation |
 
@@ -134,7 +134,7 @@ if(cogwait() < 0)
     fprint(2, "cognitive wait failed: %r\n");
 ```
 
-### coginfer - Perform PLN Inference
+### coginfer - Perform TLN Inference
 
 **Prototype:**
 ```c
@@ -142,7 +142,7 @@ int coginfer(int rule, ulong *atoms, int natoms);
 ```
 
 **Parameters:**
-- `rule` - PLN inference rule to apply
+- `rule` - TLN inference rule to apply
 - `atoms` - Array of atom IDs
 - `natoms` - Number of atoms
 
@@ -152,19 +152,13 @@ int coginfer(int rule, ulong *atoms, int natoms);
 
 **Description:**
 
-Performs Probabilistic Logic Networks inference at kernel level. Applies the specified inference rule to the given atoms and returns the result.
+Performs Tensor Logic Networks inference at kernel level. Each kernel atom carries one weight, its entry in the relation tensor of its link type. Applies the specified inference rule to the given atoms and returns the result.
 
 **Rules:**
 
 ```c
 enum {
-    PLNDeduction = 1,     // A→B, B→C ⇒ A→C
-    PLNInduction,         // A→B ⇒ B→A
-    PLNAbduction,         // A→B, B→C ⇒ C→A
-    PLNRevision,          // Combine evidence
-    PLNAnd,               // Boolean AND
-    PLNOr,                // Boolean OR
-    PLNNot,               // Boolean NOT
+    TlnDeduction = 1,     // A→B, B→C ⇒ A→C: AC[x,z] = sum_y AB[x,y] * BC[y,z]
 };
 ```
 
@@ -173,15 +167,7 @@ enum {
 ```c
 // Deduction: Given cat→animal, animal→living, infer cat→living
 ulong atoms[] = {cat_animal_id, animal_living_id};
-ulong result = coginfer(PLNDeduction, atoms, 2);
-
-// Revision: Combine multiple evidence sources
-ulong evidence[] = {fact1, fact2, fact3};
-ulong combined = coginfer(PLNRevision, evidence, 3);
-
-// Boolean inference
-ulong operands[] = {premise1, premise2};
-ulong conclusion = coginfer(PLNAnd, operands, 2);
+ulong result = coginfer(TlnDeduction, atoms, 2);
 ```
 
 ### cogfocus - Set Attention Focus
@@ -211,7 +197,7 @@ cogfocus(critical_atom_id);
 // Kernel scheduler gives more resources to operations on this atom
 
 // Reasoning using focused atom
-coginfer(PLNDeduction, (ulong[]){critical_atom_id, other_atom}, 2);
+coginfer(TlnDeduction, (ulong[]){critical_atom_id, other_atom}, 2);
 ```
 
 ### cogspread - Spread Activation
@@ -262,19 +248,19 @@ echo 'create 1 myatom' > /dev/cog/atomspace
 ```
 Creates new atom. Format: `create <type> <name>`
 
-### /dev/cog/pln
+### /dev/cog/tln
 
 **Read:**
 ```bash
-cat /dev/cog/pln
+cat /dev/cog/tln
 ```
-Returns PLN inference results.
+Returns TLN inference results.
 
 **Write:**
 ```bash
-echo 'deduction 123 456' > /dev/cog/pln
+echo 'deduction 123 456' > /dev/cog/tln
 ```
-Performs PLN deduction on atoms 123 and 456.
+Performs TLN deduction on atoms 123 and 456: the product of their two weights, one term of the join.
 
 ### /dev/cog/ecan
 
@@ -420,7 +406,7 @@ ulong atomid = cogthink(COGcreate, ConceptNode, 0, "test");
 if(atomid == -1)
     fprint(2, "create failed: %r\n");
 
-if(coginfer(PLNDeduction, atoms, 2) < 0)
+if(coginfer(TlnDeduction, atoms, 2) < 0)
     fprint(2, "inference failed: %r\n");
 ```
 
@@ -429,7 +415,7 @@ if(coginfer(PLNDeduction, atoms, 2) < 0)
 - `"out of cognitive memory"` - Kernel AtomSpace full
 - `"bad cognitive command"` - Invalid operation
 - `"atom not found"` - Invalid atom ID
-- `"inference failed"` - PLN inference error
+- `"inference failed"` - TLN inference error
 
 ## Performance Considerations
 
@@ -530,7 +516,7 @@ main(void)
     link2 = cogthink(COGlink, InheritanceLink, 0, 
                      (ulong[]){animal, living});
     
-    result = coginfer(PLNDeduction, (ulong[]){link1, link2}, 2);
+    result = coginfer(TlnDeduction, (ulong[]){link1, link2}, 2);
     
     print("Inferred: cat -> living (atom %ld)\n", result);
     
@@ -594,7 +580,7 @@ int cogevolve(Population *pop, int generations);
 - Plan 9 System Call Manual
 - Inferno Dis VM Specification
 - OpenCog AtomSpace API
-- PLN Inference Rules
+- Tensor Logic (https://tensor-logic.org)
 
 ---
 

@@ -15,6 +15,8 @@
 #pragma src "/sys/src/libtensorlogic"
 #pragma lib "libtensorlogic.a"
 
+#include <plan9cog/atomspace.h>
+
 /* ============================================================
  * Tensor Types and Structures
  * ============================================================ */
@@ -172,6 +174,7 @@ enum {
 	TensorSqrt,		/* Square root */
 	TensorSin,		/* Sine */
 	TensorCos,		/* Cosine */
+	TensorClamp,		/* kept between 0 and 1 */
 };
 
 /* Tensor equation structure */
@@ -202,8 +205,14 @@ Tensor*	tensorsigmoid(Tensor *t);
 Tensor*	tensorsigmoidt(Tensor *t, float temp);	/* With temperature */
 Tensor*	tensortanh(Tensor *t);
 Tensor*	tensorrelu(Tensor *t);
+Tensor*	tensorclamp(Tensor *t);		/* min(max(x, 0), 1) */
 Tensor*	tensorsoftmax(Tensor *t, int axis);
 Tensor*	tensorsoftmaxt(Tensor *t, int axis, float temp);
+Tensor*	tensorexp(Tensor *t);
+Tensor*	tensorlog(Tensor *t);
+Tensor*	tensorsqrt(Tensor *t);
+Tensor*	tensorsin(Tensor *t);
+Tensor*	tensorcos(Tensor *t);
 
 /* ============================================================
  * Logic-to-Tensor Mapping
@@ -471,23 +480,90 @@ void			tensoroptstep(TensorOptimizer *opt, TensorGrad **grads);
 void			tensoroptzerograd(TensorOptimizer *opt);
 
 /* ============================================================
- * Integration with Plan9Cog
+ * AtomSpace <-> Tensor Bridge (atomrel.c)
  * ============================================================ */
 
-/* Convert AtomSpace relations to tensor relations */
-TensorRelation*	atomtotensorrel(struct AtomSpace *as, struct Atom *predicate);
-void		tensorreltoadom(TensorRelation *rel, struct AtomSpace *as);
+/*
+ * A link type is a relation held as a tensor indexed by atoms:
+ * entry [i,j] of the relation for type T is the weight of the link
+ * (T a_i a_j), and 0 if there is no such link.  A link's weight is
+ * ONE number, kept on the link as a one-float Value under a key atom
+ * chosen by the caller; a link without that Value weighs 1.
+ */
 
-/* Convert PLN rules to tensor rules */
-TensorRule*	plntotensorrule(struct PlnInference *pln, struct PlnRule *rule);
-void		tensorruletoopln(TensorRule *rule, struct PlnInference *pln);
+/* Dense numbering of the atoms that relations are indexed by */
+typedef struct AtomIndex AtomIndex;
+struct AtomIndex {
+	Atom **atoms;		/* atoms[i] is the atom with index i */
+	int n;			/* number of atoms */
+	int max;		/* allocated size */
+};
 
-/* Tensor-enhanced inference */
-Tensor*		tensorplnforward(struct PlnInference *pln, int steps);
-Tensor*		tensorplnbackward(struct PlnInference *pln, struct Atom *goal);
+AtomIndex*	atomindexcreate(void);
+void		atomindexfree(AtomIndex *ix);
+int		atomindexadd(AtomIndex *ix, Atom *a);	/* index of a, added if new; -1 on error */
+int		atomindexfind(AtomIndex *ix, Atom *a);	/* index of a, -1 if absent */
+AtomIndex*	atomindexbuild(AtomSpace *as);		/* every end of a binary link */
+
+/* Link weights */
+double		atomweight(Atom *a, Atom *key);		/* 1.0 if a has no Value under key */
+int		atomsetweight(Atom *a, Atom *key, double w);
+
+/* Relations */
+Atom*		atomrelfindlink(AtomSpace *as, int linktype, Atom *x, Atom *y);
+TensorRelation*	atomrelbuild(AtomSpace *as, AtomIndex *ix, int linktype, Atom *key);
+int		atomrelstore(TensorRelation *rel, AtomSpace *as, AtomIndex *ix,
+			int linktype, Atom *key, double threshold);
 
 /* Embedding integration with AtomSpace */
-TensorEmbedding*	atomspaceembed(struct AtomSpace *as, int dims);
-void			embedtoatomspace(TensorEmbedding *emb, struct AtomSpace *as);
+TensorEmbedding*	atomspaceembed(AtomSpace *as, int dims);
+int			embedtoatomspace(TensorEmbedding *emb, AtomSpace *as, Atom *key);
+
+/* ============================================================
+ * Tensor Logic Networks (tln.c)
+ * ============================================================ */
+
+/*
+ * TLN inference over an AtomSpace.  A rule is the tensor equation
+ *
+ *	Head[x,z] = f(sum_y Body0[x,y] * Body1[y,z])
+ *
+ * where Head, Body0 and Body1 are the relations of three link types
+ * and f is a nonlinearity (TensorStep for Boolean deduction,
+ * TensorSigmoid for soft deduction, TensorNoOp for the raw sum of
+ * products).  Forward chaining evaluates every rule and writes each
+ * new entry back as a link carrying that one weight.
+ */
+
+#define TLNWEIGHTKEY	"weight"	/* (Predicate "weight"), as in the cogfs tln */
+
+typedef struct TlnRule TlnRule;
+struct TlnRule {
+	char *name;		/* rule name */
+	int head;		/* link type of the conclusion */
+	int body[2];		/* link types of the two premises */
+	int nonlin;		/* nonlinearity applied to the join */
+};
+
+typedef struct TlnInference TlnInference;
+struct TlnInference {
+	AtomSpace *as;		/* atomspace */
+	Atom *key;		/* key atom of link weights; nil until one exists */
+	TlnRule **rules;	/* rules */
+	int nrules;		/* number of rules */
+	int maxsteps;		/* default forward chaining limit */
+	double threshold;	/* entries above this become links */
+	ulong nsteps;		/* forward chaining steps run */
+	ulong njoins;		/* tensor equations evaluated */
+	ulong nderived;		/* links derived */
+	Lock;			/* inference lock */
+};
+
+Atom*		tlnweightkey(AtomSpace *as);	/* find or create the default key */
+TlnInference*	tlninit(AtomSpace *as);		/* with transitivity rules; adds no atoms */
+void		tlnfree(TlnInference *tln);
+TlnRule*	tlnaddrule(TlnInference *tln, char *name, int head, int body0, int body1, int nonlin);
+int		tlnforward(TlnInference *tln, int maxsteps);	/* number of links derived */
+double		tlnquery(TlnInference *tln, int linktype, Atom *x, Atom *y);	/* weight, 0 if no link */
 
 #endif /* _TENSORLOGIC_H_ */

@@ -56,6 +56,10 @@ ip
 	esp
 
 misc
+	cogatom
+	cogmem
+	cogproc
+	syscog
 	rdb
 	coproc
 	dma

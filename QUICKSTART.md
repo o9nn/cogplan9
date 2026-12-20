@@ -137,7 +137,7 @@ PLAN9_DEVENV_GUIDE.md      # Technical analysis (10KB)
 ```
 sys/src/
 ├── libatomspace/           # AtomSpace library
-├── libpln/                 # PLN library
+├── libtensorlogic/         # TLN library
 ├── libplan9cog/            # Main library
 └── cmd/
     ├── cogctl/             # Control utility
@@ -159,7 +159,7 @@ source ~/.bashrc
 ```bash
 # Build libraries in order
 cd sys/src/libatomspace && mk install
-cd ../libpln && mk install
+cd ../libtensorlogic && mk install
 cd ../libplan9cog && mk install
 ```
 

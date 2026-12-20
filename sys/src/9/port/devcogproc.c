@@ -13,6 +13,11 @@
  *   /proc/<pid>/cog/stats     - Statistics
  * 
  * This leverages Plan 9's per-process namespace model for cognitive state.
+ *
+ * The device #Ψ serves these files for the calling process (dot).
+ * The state is the process's CogProcExt (Proc->cogext, cogproc.c),
+ * the same state the cognitive syscalls update: focus is the
+ * cogfocus atom, inferences the coginfer count.
  */
 
 #include	"u.h"
@@ -44,106 +49,13 @@ static Dirtab cogprocdir[] =
 	"stats",	{Qstats},	0,	0444,
 };
 
-/*
- * Per-process cognitive state
- * Attached to Proc->cogext
- */
-typedef struct CogProcState CogProcState;
-struct CogProcState
-{
-	int	pid;		/* Process ID */
-	
-	/* Attention focus */
-	ulong	focusatom;	/* Current focus atom ID */
-	short	focussti;	/* Focus STI threshold */
-	
-	/* Goals (OpenPsi) */
-	ulong	*goals;		/* Goal atom IDs */
-	int	ngoals;		/* Number of goals */
-	int	maxgoals;	/* Max goals */
-	
-	/* Beliefs */
-	ulong	*beliefs;	/* Belief atom IDs */
-	int	nbeliefs;	/* Number of beliefs */
-	int	maxbeliefs;	/* Max beliefs */
-	
-	/* Statistics */
-	ulong	inferences;	/* Inferences performed */
-	ulong	focuses;	/* Focus shifts */
-	ulong	goalupdates;	/* Goal updates */
-	
-	Lock;
-};
-
-/* Global state */
-static QLock	cogproclk;
-
-/*
- * Get or create cognitive state for process
- */
-static CogProcState*
+/* The calling process's cognitive state */
+static CogProcExt*
 cogprocstate(Proc *p)
 {
-	CogProcState *cs;
-	
-	if(p == nil)
-		return nil;
-	
-	qlock(&cogproclk);
-	
-	/* Check if already allocated */
-	if(p->cogext != nil){
-		cs = p->cogext;
-		qunlock(&cogproclk);
-		return cs;
-	}
-	
-	/* Allocate new state */
-	cs = smalloc(sizeof(CogProcState));
-	cs->pid = p->pid;
-	cs->focusatom = 0;
-	cs->focussti = 0;
-	cs->maxgoals = 16;
-	cs->goals = smalloc(sizeof(ulong) * cs->maxgoals);
-	cs->ngoals = 0;
-	cs->maxbeliefs = 32;
-	cs->beliefs = smalloc(sizeof(ulong) * cs->maxbeliefs);
-	cs->nbeliefs = 0;
-	cs->inferences = 0;
-	cs->focuses = 0;
-	cs->goalupdates = 0;
-	
-	p->cogext = cs;
-	qunlock(&cogproclk);
-	
-	return cs;
-}
-
-/*
- * Free cognitive state for process
- * Called from pexit() via cogprocextfree()
- */
-void
-cogprocstatefree(Proc *p)
-{
-	CogProcState *cs;
-	
 	if(p == nil || p->cogext == nil)
-		return;
-	
-	qlock(&cogproclk);
-	cs = p->cogext;
-	p->cogext = nil;
-	
-	if(cs != nil){
-		if(cs->goals != nil)
-			free(cs->goals);
-		if(cs->beliefs != nil)
-			free(cs->beliefs);
-		free(cs);
-	}
-	
-	qunlock(&cogproclk);
+		error("no cognitive extension");
+	return p->cogext;
 }
 
 /*
@@ -154,21 +66,26 @@ cogprocgen(Chan *c, char *name, Dirtab *tab, int ntab, int i, Dir *dp)
 {
 	Qid qid;
 	
+	USED(name);
+	USED(ntab);
 	if(i == DEVDOTDOT){
-		devdir(c, c->qid, "#Ψ", 0, eve, 0555, dp);
+		mkqid(&qid, Qcogdir, 0, QTDIR);
+		devdir(c, qid, "#Ψ", 0, eve, 0555, dp);
 		return 1;
 	}
 	
-	if(i >= nelem(cogprocdir))
+	if(i < 0 || i >= nelem(cogprocdir))
 		return -1;
 	
 	tab = &cogprocdir[i];
-	qid = tab->qid;
-	qid.vers = c->qid.vers;
-	qid.path = c->qid.path | (i << 8);
-	
-	devdir(c, qid, tab->name, tab->length, eve, tab->perm, dp);
+	devdir(c, tab->qid, tab->name, tab->length, eve, tab->perm, dp);
 	return 1;
+}
+
+static Chan*
+cogprocattach(char *spec)
+{
+	return devattach(L'Ψ', spec);
 }
 
 /*
@@ -214,40 +131,36 @@ static long
 cogprocread(Chan *c, void *va, long n, vlong offset)
 {
 	Proc *p;
-	CogProcState *cs;
+	CogProcExt *cs;
 	char *buf, *s;
-	int i, qid;
+	int i;
 	
+	if(c->qid.type & QTDIR)
+		return devdirread(c, va, n, cogprocdir, nelem(cogprocdir), cogprocgen);
+
 	/* Get process from channel */
 	p = up;  /* For now, only allow reading own process */
-	if(p == nil)
-		error(Enonexist);
-	
 	cs = cogprocstate(p);
-	if(cs == nil)
-		error(Enomem);
 	
-	qid = QID(c->qid);
-	
-	switch(qid){
+	switch((ulong)c->qid.path){
 	case Qatoms:
 		/* Return list of relevant atoms for this process */
 		buf = smalloc(8192);
 		s = buf;
-		s += snprint(s, 8192 - (s - buf), "# Relevant atoms for process %d\n", p->pid);
+		s += snprint(s, 8192 - (s - buf), "# Relevant atoms for process %lud\n", p->pid);
 		
+		lock(cs);
 		/* Focus atom */
-		if(cs->focusatom != 0)
-			s += snprint(s, 8192 - (s - buf), "focus %ld\n", cs->focusatom);
+		if(cs->atomid != 0)
+			s += snprint(s, 8192 - (s - buf), "focus %lud\n", cs->atomid);
 		
 		/* Goal atoms */
-		lock(cs);
 		for(i = 0; i < cs->ngoals; i++)
-			s += snprint(s, 8192 - (s - buf), "goal %ld\n", cs->goals[i]);
+			s += snprint(s, 8192 - (s - buf), "goal %lud\n", cs->goals[i]);
 		
 		/* Belief atoms */
 		for(i = 0; i < cs->nbeliefs; i++)
-			s += snprint(s, 8192 - (s - buf), "belief %ld\n", cs->beliefs[i]);
+			s += snprint(s, 8192 - (s - buf), "belief %lud\n", cs->beliefs[i]);
 		unlock(cs);
 		
 		n = readstr(offset, va, n, buf);
@@ -258,7 +171,7 @@ cogprocread(Chan *c, void *va, long n, vlong offset)
 		/* Return current attentional focus */
 		buf = smalloc(256);
 		lock(cs);
-		snprint(buf, 256, "atom %ld sti %d\n", cs->focusatom, cs->focussti);
+		snprint(buf, 256, "atom %lud sti %d\n", cs->atomid, cs->focussti);
 		unlock(cs);
 		n = readstr(offset, va, n, buf);
 		free(buf);
@@ -268,11 +181,11 @@ cogprocread(Chan *c, void *va, long n, vlong offset)
 		/* Return current goals */
 		buf = smalloc(4096);
 		s = buf;
-		s += snprint(s, 4096 - (s - buf), "# OpenPsi goals for process %d\n", p->pid);
+		s += snprint(s, 4096 - (s - buf), "# OpenPsi goals for process %lud\n", p->pid);
 		
 		lock(cs);
 		for(i = 0; i < cs->ngoals; i++)
-			s += snprint(s, 4096 - (s - buf), "%ld\n", cs->goals[i]);
+			s += snprint(s, 4096 - (s - buf), "%lud\n", cs->goals[i]);
 		unlock(cs);
 		
 		n = readstr(offset, va, n, buf);
@@ -283,11 +196,11 @@ cogprocread(Chan *c, void *va, long n, vlong offset)
 		/* Return current beliefs */
 		buf = smalloc(4096);
 		s = buf;
-		s += snprint(s, 4096 - (s - buf), "# Beliefs for process %d\n", p->pid);
+		s += snprint(s, 4096 - (s - buf), "# Beliefs for process %lud\n", p->pid);
 		
 		lock(cs);
 		for(i = 0; i < cs->nbeliefs; i++)
-			s += snprint(s, 4096 - (s - buf), "%ld\n", cs->beliefs[i]);
+			s += snprint(s, 4096 - (s - buf), "%lud\n", cs->beliefs[i]);
 		unlock(cs);
 		
 		n = readstr(offset, va, n, buf);
@@ -299,13 +212,13 @@ cogprocread(Chan *c, void *va, long n, vlong offset)
 		buf = smalloc(1024);
 		lock(cs);
 		snprint(buf, 1024, 
-			"pid %d\n"
-			"inferences %ld\n"
-			"focuses %ld\n"
-			"goalupdates %ld\n"
+			"pid %lud\n"
+			"inferences %lud\n"
+			"focuses %lud\n"
+			"goalupdates %lud\n"
 			"ngoals %d\n"
 			"nbeliefs %d\n"
-			"focusatom %ld\n"
+			"focusatom %lud\n"
 			"focussti %d\n",
 			p->pid,
 			cs->inferences,
@@ -313,7 +226,7 @@ cogprocread(Chan *c, void *va, long n, vlong offset)
 			cs->goalupdates,
 			cs->ngoals,
 			cs->nbeliefs,
-			cs->focusatom,
+			cs->atomid,
 			cs->focussti);
 		unlock(cs);
 		n = readstr(offset, va, n, buf);
@@ -334,24 +247,17 @@ static long
 cogprocwrite(Chan *c, void *va, long n, vlong offset)
 {
 	Proc *p;
-	CogProcState *cs;
+	CogProcExt *cs;
 	char *buf, *fields[8];
-	int nfields, qid;
+	int nfields;
 	ulong atomid;
-	int i, j;  /* Declare at function scope for C89 */
+	int i, j;
 	
 	USED(offset);
 	
 	/* Get process from channel */
 	p = up;  /* For now, only allow writing to own process */
-	if(p == nil)
-		error(Enonexist);
-	
 	cs = cogprocstate(p);
-	if(cs == nil)
-		error(Enomem);
-	
-	qid = QID(c->qid);
 	
 	/* Copy input */
 	buf = smalloc(n + 1);
@@ -365,14 +271,14 @@ cogprocwrite(Chan *c, void *va, long n, vlong offset)
 		error(Ebadarg);
 	}
 	
-	switch(qid){
+	switch((ulong)c->qid.path){
 	case Qfocus:
 		/* Set attentional focus: "atom <id>" or "sti <threshold>" */
 		if(nfields >= 2){
 			if(strcmp(fields[0], "atom") == 0){
 				atomid = strtoul(fields[1], nil, 0);
 				lock(cs);
-				cs->focusatom = atomid;
+				cs->atomid = atomid;
 				cs->focuses++;
 				unlock(cs);
 			}
@@ -391,7 +297,7 @@ cogprocwrite(Chan *c, void *va, long n, vlong offset)
 			
 			if(strcmp(fields[0], "add") == 0){
 				lock(cs);
-				if(cs->ngoals < cs->maxgoals){
+				if(cs->ngoals < NCOGGOALS){
 					cs->goals[cs->ngoals++] = atomid;
 					cs->goalupdates++;
 				}
@@ -421,7 +327,7 @@ cogprocwrite(Chan *c, void *va, long n, vlong offset)
 			
 			if(strcmp(fields[0], "add") == 0){
 				lock(cs);
-				if(cs->nbeliefs < cs->maxbeliefs){
+				if(cs->nbeliefs < NCOGBELIEFS){
 					cs->beliefs[cs->nbeliefs++] = atomid;
 				}
 				unlock(cs);
@@ -479,18 +385,18 @@ cogprocwrite(Chan *c, void *va, long n, vlong offset)
 }
 
 /*
- * Device structure for cognitive process extensions
- * 
- * Note: This is not a standalone device but an extension
- * that integrates with devproc.c to add /proc/pid/cog/
+ * Device structure for cognitive process extensions (#Ψ).
+ * Not yet part of any kernel configuration; bind it on
+ * /proc/<pid>/cog to get the layout described above.
  */
 Dev cogprocdevtab = {
-	'Ψ',		/* Psi symbol for cognitive process */
+	L'Ψ',		/* Psi symbol for cognitive process */
 	"cogproc",
 	
 	devreset,
 	devinit,
 	devshutdown,
+	cogprocattach,
 	cogprocwalk,
 	cogprocstat,
 	cogprocopen,

@@ -5,8 +5,14 @@
 char Tvariable[] = "Variable";
 char Tand[] = "And";
 char Tbind[] = "Bind";
-char Tinh[] = "Inheritance";
-char Timp[] = "Implication";
+char Tsetvalue[] = "SetValue";
+char Tfloatvalue[] = "FloatValue";
+char Trule[] = "Rule";
+char Tmaxrule[] = "MaxRule";
+char Tpredicate[] = "Predicate";
+
+/* the key under which tensor logic keeps the weight of an atom */
+char Weight[] = "weight";
 
 typedef struct Sym Sym;
 struct Sym {
@@ -34,7 +40,10 @@ strhash(char *s)
 char*
 intern(char *s)
 {
-	static char *known[] = { Tvariable, Tand, Tbind, Tinh, Timp };
+	static char *known[] = {
+		Tvariable, Tand, Tbind, Tsetvalue, Tfloatvalue, Trule, Tmaxrule,
+		Tpredicate,
+	};
 	static int inited;
 	Sym *y;
 	uint h;
@@ -80,10 +89,16 @@ void
 clearspace(Space *sp)
 {
 	Atom *a;
+	Val *v, *next;
 	int i;
 
 	for(i = 0; i < sp->natoms; i++){
 		a = sp->atoms[i];
+		for(v = a->vals; v != nil; v = next){
+			next = v->next;
+			free(v->v);
+			free(v);
+		}
 		free(a->name);
 		free(a->out);
 		free(a->in);
@@ -94,10 +109,47 @@ clearspace(Space *sp)
 	sp->funds = Funds;
 }
 
-int
-isdefault(Tv tv)
+Val*
+getvalue(Atom *a, Atom *key)
 {
-	return tv.s == 1.0 && tv.c == 0.0;
+	Val *v;
+
+	for(v = a->vals; v != nil; v = v->next)
+		if(v->key == key)
+			return v;
+	return nil;
+}
+
+/* keep n numbers under key, in place of any there; none removes the key */
+void
+setvalue(Atom *a, Atom *key, double *num, int n)
+{
+	Val *v, **l;
+
+	for(l = &a->vals; (v = *l) != nil; l = &v->next)
+		if(v->key == key)
+			break;
+	if(n == 0){
+		if(v != nil){
+			*l = v->next;
+			free(v->v);
+			free(v);
+		}
+		return;
+	}
+	if(v == nil){
+		v = mallocz(sizeof *v, 1);
+		if(v == nil)
+			sysfatal("out of memory");
+		v->key = key;
+		*l = v;
+	}
+	free(v->v);
+	v->v = malloc(n * sizeof num[0]);
+	if(v->v == nil)
+		sysfatal("out of memory");
+	memmove(v->v, num, n * sizeof num[0]);
+	v->n = n;
 }
 
 static uint
@@ -134,8 +186,6 @@ newatom(Space *sp, char *type, uint h)
 	}
 	a->id = sp->natoms;
 	a->type = type;
-	a->tv.s = 1.0;
-	a->tv.c = 0.0;
 	a->hash = sp->hash[h];
 	sp->hash[h] = a;
 	sp->atoms[sp->natoms++] = a;
@@ -178,6 +228,7 @@ addnode(Space *sp, char *type, char *name)
 	a->name = strdup(name);
 	if(a->name == nil)
 		sysfatal("out of memory");
+	a->hasvar = type == Tvariable;
 	return a;
 }
 
@@ -200,6 +251,8 @@ addlink(Space *sp, char *type, Atom **out, int n)
 	}
 	for(i = 0; i < n; i++){
 		o = out[i];
+		if(o->hasvar)
+			a->hasvar = 1;
 		if(o->nin == o->maxin){
 			o->maxin = o->maxin ? o->maxin*2 : 4;
 			o->in = realloc(o->in, o->maxin * sizeof o->in[0]);

@@ -4,12 +4,16 @@
  * Based on OpenCog Collection (OCC) integration
  */
 
+#ifndef _ATOMSPACE_H_
+#define _ATOMSPACE_H_ 1
+
 #pragma src "/sys/src/libatomspace"
 #pragma lib "libatomspace.a"
 
 typedef struct Atom Atom;
 typedef struct AtomSpace AtomSpace;
-typedef struct TruthValue TruthValue;
+typedef struct Value Value;
+typedef struct AtomValue AtomValue;
 typedef struct AttentionValue AttentionValue;
 
 /* Atom Types */
@@ -26,11 +30,17 @@ enum {
 	ListLink,
 };
 
-/* Truth Value */
-struct TruthValue {
-	float strength;		/* probability of truth (0.0 to 1.0) */
-	float confidence;	/* confidence in the assessment */
-	ulong count;		/* evidence count */
+/* Value - a vector of floats, as OpenCog's FloatValue */
+struct Value {
+	int	n;		/* number of floats */
+	double	*v;		/* the floats */
+};
+
+/* One (key, Value) entry of an atom's value table */
+struct AtomValue {
+	Atom		*key;	/* key atom */
+	Value		*val;	/* value stored under the key */
+	AtomValue	*next;
 };
 
 /* Attention Value (ECAN - Economic Attention Network) */
@@ -47,7 +57,7 @@ struct Atom {
 	char *name;		/* atom name (for nodes) */
 	Atom **outgoing;	/* outgoing set (for links) */
 	int noutgoing;		/* number of outgoing atoms */
-	TruthValue tv;		/* truth value */
+	AtomValue *values;	/* key -> Value table */
 	AttentionValue av;	/* attention value */
 };
 
@@ -66,10 +76,14 @@ Atom*		atomcreate(AtomSpace *as, int type, char *name);
 Atom*		linkcreate(AtomSpace *as, int type, Atom **outgoing, int n);
 Atom*		atomfind(AtomSpace *as, ulong id);
 int		atomdelete(AtomSpace *as, ulong id);
-TruthValue	atomgettruth(Atom *a);
-void		atomsettruth(Atom *a, TruthValue tv);
 AttentionValue	atomgetattention(Atom *a);
 void		atomsetattention(Atom *a, AttentionValue av);
+
+/* Values: each atom carries a table of key atom -> Value */
+Value*		valuenew(double *v, int n);		/* copies v */
+void		valuefree(Value *val);
+int		atomsetvalue(Atom *a, Atom *key, Value *val);	/* copies val; nil removes the key */
+Value*		atomgetvalue(Atom *a, Atom *key);		/* nil if none; owned by the atom */
 
 /* Query operations */
 typedef int (*AtomPredicate)(Atom *a, void *arg);
@@ -91,6 +105,9 @@ Atom**		atommatch(AtomSpace *as, Pattern *pat, int *n);
 /* Serialization */
 int		atomspaceexport(AtomSpace *as, int fd);
 AtomSpace*	atomspaceimport(int fd);
+int		atomspaceexportfile(AtomSpace *as, char *path);
+AtomSpace*	atomspaceimportfile(char *path);
+int		atomspacemerge(AtomSpace *dst, AtomSpace *src);
 
 /* AtomSpace IPC - for distributed cognitive processing */
 enum {
@@ -99,7 +116,7 @@ enum {
 	CogAtomUpdate,
 	CogAtomQuery,
 	CogAtomSync,
-	CogPlnReason,
+	CogTlnReason,
 	CogEcanAlloc,
 };
 
@@ -114,3 +131,5 @@ struct CogMsg {
 
 int	cogsend(int fd, CogMsg *msg);
 int	cogrecv(int fd, CogMsg *msg);
+
+#endif /* _ATOMSPACE_H_ */

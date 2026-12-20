@@ -19,7 +19,7 @@ void test_api_execute_atomese() {
     char* output = plan9cog_execute_atomese(atomese);
     ASSERT(output != NULL);
     // This is a mock response, a real implementation would require a running cogserver
-    ASSERT_STR_EQ(output, "(stv 1.0 1.0)");
+    ASSERT_STR_EQ(output, "(FloatValue 1.0)");
     free(output);
 }
 

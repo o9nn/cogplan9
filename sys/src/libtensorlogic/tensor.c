@@ -71,7 +71,8 @@ tensorcreate(int type, int rank, int *shape)
 	Tensor *t;
 	int i;
 
-	if(rank <= 0 || rank > TENSOR_MAX_RANK)
+	/* rank 0 is a scalar, of one element */
+	if(rank < 0 || rank > TENSOR_MAX_RANK)
 		return nil;
 
 	t = mallocz(sizeof(Tensor), 1);
@@ -815,4 +816,144 @@ float
 tensorfrobenius(Tensor *t)
 {
 	return tensornorm(t);
+}
+
+/*
+ * The Kronecker product of two dense float tensors of the same rank:
+ * each axis is as long as the product of theirs, and the element at
+ * ia*nb + ib, axis by axis, is a[ia] * b[ib].
+ */
+Tensor*
+tensorkron(Tensor *a, Tensor *b)
+{
+	int shape[TENSOR_MAX_RANK], ia[TENSOR_MAX_RANK], ib[TENSOR_MAX_RANK];
+	int i, k, rank;
+	ulong oa, ob, oc;
+	float *da, *db, *dc;
+	Tensor *c;
+
+	if(a == nil || b == nil || a->rank != b->rank
+	|| a->type != TensorFloat || b->type != TensorFloat)
+		return nil;
+	rank = a->rank;
+	for(i = 0; i < rank; i++)
+		shape[i] = a->shape[i] * b->shape[i];
+	c = tensorcreate(TensorFloat, rank, shape);
+	if(c == nil)
+		return nil;
+	da = (float*)a->data;
+	db = (float*)b->data;
+	dc = (float*)c->data;
+	memset(ia, 0, sizeof ia);
+	for(oa = 0; oa < a->nelems; oa++){
+		memset(ib, 0, sizeof ib);
+		for(ob = 0; ob < b->nelems; ob++){
+			oc = 0;
+			for(k = 0; k < rank; k++)
+				oc = oc * shape[k] + ia[k] * b->shape[k] + ib[k];
+			dc[oc] = da[oa] * db[ob];
+			for(k = rank - 1; k >= 0 && ++ib[k] == b->shape[k]; k--)
+				ib[k] = 0;
+		}
+		for(k = rank - 1; k >= 0 && ++ia[k] == a->shape[k]; k--)
+			ia[k] = 0;
+	}
+	return c;
+}
+
+/* The sums of a dense float tensor along one axis, which goes from the result */
+Tensor*
+tensorsumaxis(Tensor *t, int axis)
+{
+	int shape[TENSOR_MAX_RANK], idx[TENSOR_MAX_RANK];
+	int i, k, n;
+	ulong o, r;
+	float *dt, *dr;
+	Tensor *s;
+
+	if(t == nil || t->type != TensorFloat || axis < 0 || axis >= t->rank)
+		return nil;
+	n = 0;
+	for(i = 0; i < t->rank; i++)
+		if(i != axis)
+			shape[n++] = t->shape[i];
+	s = tensorcreate(TensorFloat, n, shape);
+	if(s == nil)
+		return nil;
+	dt = (float*)t->data;
+	dr = (float*)s->data;
+	memset(idx, 0, sizeof idx);
+	for(o = 0; o < t->nelems; o++){
+		r = 0;
+		for(k = 0; k < t->rank; k++)
+			if(k != axis)
+				r = r * t->shape[k] + idx[k];
+		dr[r] += dt[o];
+		for(k = t->rank - 1; k >= 0 && ++idx[k] == t->shape[k]; k--)
+			idx[k] = 0;
+	}
+	return s;
+}
+
+/*
+ * The place of the greatest element along one axis of a dense float
+ * tensor, which goes from the result; the first, if several are equal.
+ */
+Tensor*
+tensorargmax(Tensor *t, int axis)
+{
+	int shape[TENSOR_MAX_RANK], idx[TENSOR_MAX_RANK];
+	int i, k, n;
+	ulong o, r;
+	float *dt, *dr, *best;
+	Tensor *s;
+
+	if(t == nil || t->type != TensorFloat || axis < 0 || axis >= t->rank)
+		return nil;
+	n = 0;
+	for(i = 0; i < t->rank; i++)
+		if(i != axis)
+			shape[n++] = t->shape[i];
+	s = tensorcreate(TensorFloat, n, shape);
+	if(s == nil)
+		return nil;
+	best = mallocz(s->nelems * sizeof best[0], 1);
+	if(best == nil){
+		tensorfree(s);
+		return nil;
+	}
+	dt = (float*)t->data;
+	dr = (float*)s->data;
+	memset(idx, 0, sizeof idx);
+	for(o = 0; o < t->nelems; o++){
+		r = 0;
+		for(k = 0; k < t->rank; k++)
+			if(k != axis)
+				r = r * t->shape[k] + idx[k];
+		if(idx[axis] == 0 || dt[o] > best[r]){
+			best[r] = dt[o];
+			dr[r] = idx[axis];
+		}
+		for(k = t->rank - 1; k >= 0 && ++idx[k] == t->shape[k]; k--)
+			idx[k] = 0;
+	}
+	free(best);
+	return s;
+}
+
+/* (sum of |x|^p)^(1/p) over the elements of a dense float tensor, for p > 0 */
+float
+tensornormp(Tensor *t, float p)
+{
+	float *data;
+	double sum;
+	ulong i;
+
+	if(t == nil || t->type != TensorFloat || p <= 0)
+		return 0.0;
+	data = (float*)t->data;
+	sum = 0.0;
+	for(i = 0; i < t->nelems; i++)
+		sum += pow(fabs(data[i]), p);
+	return pow(sum, 1.0 / p);
 }

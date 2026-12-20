@@ -10,426 +10,158 @@
 #include <libc.h>
 #include <plan9cog/tensorlogic.h>
 
-#define MAX_INDICES 26  /* a-z */
-
-/* Index descriptor */
-typedef struct IndexDesc IndexDesc;
-struct IndexDesc {
-	char name;		/* Index name (a-z) */
-	int size;		/* Dimension size */
-	int contracted;		/* Is summed over? */
-	int tensors[8];		/* Which tensors use this index */
-	int positions[8];	/* Position in each tensor */
-	int ntensors;		/* Number of tensors using index */
+enum {
+	Maxin	= 8,		/* most tensors one equation takes */
+	Nletter	= 52,		/* a-z and A-Z */
 };
 
-/* Einsum descriptor */
-typedef struct EinsumDesc EinsumDesc;
-struct EinsumDesc {
-	IndexDesc indices[MAX_INDICES];	/* Index descriptors */
-	int nindices;			/* Number of unique indices */
-
-	char *inputidx[8];		/* Input index strings */
-	int ninputs;			/* Number of inputs */
-
-	char *outputidx;		/* Output index string */
-	int *outputshape;		/* Output shape */
-	int outputrank;			/* Output rank */
-};
-
-/* Parse index character to index number */
 static int
-indexnum(char c)
+letter(int c)
 {
 	if(c >= 'a' && c <= 'z')
 		return c - 'a';
 	if(c >= 'A' && c <= 'Z')
-		return c - 'A';
+		return 26 + c - 'A';
 	return -1;
 }
 
-/* Find or create index descriptor */
-static IndexDesc*
-findindex(EinsumDesc *desc, char name)
+/*
+ * The einsum of n dense float tensors, for an equation
+ * "in1,in2,...->out" in which each letter names an axis.  The result
+ * at each place of out is the sum, over every value of the letters not
+ * in out, of the product of the inputs.  A letter repeated within one
+ * input takes its diagonal, so "ii->" is the trace and "ii->i" the
+ * diagonal; an empty out gives a tensor of rank 0.  Axes that share a
+ * letter must be the same size.  Returns nil if the equation does not
+ * fit the tensors.
+ */
+static Tensor*
+einsumn(char *eq, Tensor **t, int n)
 {
-	int i;
+	int spec[Maxin][TENSOR_MAX_RANK];
+	int size[Nletter], used[Nletter], val[Nletter];
+	int letters[Nletter], nl;
+	int ospec[TENSOR_MAX_RANK], oshape[TENSOR_MAX_RANK], orank;
+	int i, j, k, c, len;
+	char *arrow, *p, *q;
+	ulong off;
+	float *dr, prod;
+	Tensor *r;
 
-	for(i = 0; i < desc->nindices; i++){
-		if(desc->indices[i].name == name)
-			return &desc->indices[i];
-	}
-
-	/* Create new index */
-	if(desc->nindices >= MAX_INDICES)
+	if(eq == nil || t == nil || n < 1 || n > Maxin)
 		return nil;
-
-	desc->indices[desc->nindices].name = name;
-	desc->indices[desc->nindices].size = 0;
-	desc->indices[desc->nindices].contracted = 1;  /* Default: contracted */
-	desc->indices[desc->nindices].ntensors = 0;
-
-	return &desc->indices[desc->nindices++];
-}
-
-/* Parse einsum equation */
-static EinsumDesc*
-parseeinsum(char *equation, Tensor **tensors, int ntensors)
-{
-	EinsumDesc *desc;
-	char *arrow, *comma, *p;
-	int tidx, pidx;
-	IndexDesc *idx;
-	char idxbuf[64];
-	int i, j;
-
-	desc = mallocz(sizeof(EinsumDesc), 1);
-	if(desc == nil)
+	arrow = strstr(eq, "->");
+	if(arrow == nil)
 		return nil;
-
-	desc->ninputs = 0;
-	desc->nindices = 0;
-
-	/* Find arrow separator */
-	arrow = strstr(equation, "->");
-	if(arrow == nil){
-		free(desc);
-		return nil;
-	}
-
-	/* Parse input indices */
-	p = equation;
-	tidx = 0;
-	while(p < arrow && tidx < ntensors){
-		/* Find comma or arrow */
-		comma = strchr(p, ',');
-		if(comma == nil || comma > arrow)
-			comma = arrow;
-
-		/* Extract index string */
-		memset(idxbuf, 0, sizeof(idxbuf));
-		strncpy(idxbuf, p, comma - p);
-		desc->inputidx[tidx] = strdup(idxbuf);
-
-		/* Register indices */
-		pidx = 0;
-		for(i = 0; idxbuf[i] != '\0'; i++){
-			if(indexnum(idxbuf[i]) < 0)
+	memset(size, 0, sizeof size);
+	memset(used, 0, sizeof used);
+	nl = 0;
+	p = eq;
+	for(k = 0; k < n; k++){
+		if(t[k] == nil || t[k]->type != TensorFloat || t[k]->data == nil)
+			return nil;
+		for(q = p; q < arrow && *q != ','; q++)
+			;
+		len = 0;
+		for(; p < q; p++){
+			if(*p == ' ')
 				continue;
-
-			idx = findindex(desc, idxbuf[i]);
-			if(idx == nil)
-				continue;
-
-			/* Record tensor and position */
-			idx->tensors[idx->ntensors] = tidx;
-			idx->positions[idx->ntensors] = pidx;
-			idx->ntensors++;
-
-			/* Get size from tensor */
-			if(tensors != nil && tensors[tidx] != nil){
-				if(idx->size == 0)
-					idx->size = tensors[tidx]->shape[pidx];
-			}
-
-			pidx++;
+			c = letter(*p);
+			if(c < 0 || len == TENSOR_MAX_RANK)
+				return nil;
+			spec[k][len++] = c;
 		}
-
-		tidx++;
-		desc->ninputs++;
-
-		if(comma == arrow)
-			break;
-		p = comma + 1;
+		if(len != t[k]->rank)
+			return nil;
+		for(i = 0; i < len; i++){
+			c = spec[k][i];
+			if(size[c] == 0)
+				size[c] = t[k]->shape[i];
+			else if(size[c] != t[k]->shape[i])
+				return nil;
+			if(!used[c]){
+				used[c] = 1;
+				letters[nl++] = c;
+			}
+		}
+		if(k < n-1){
+			if(q >= arrow)
+				return nil;	/* fewer inputs named than given */
+			p = q + 1;
+		}else if(q != arrow)
+			return nil;		/* more inputs named than given */
 	}
-
-	/* Parse output indices */
-	desc->outputidx = strdup(arrow + 2);
-
-	/* Mark output indices as not contracted */
-	for(i = 0; desc->outputidx[i] != '\0'; i++){
-		if(indexnum(desc->outputidx[i]) < 0)
+	orank = 0;
+	for(p = arrow + 2; *p != '\0'; p++){
+		if(*p == ' ')
 			continue;
-
-		idx = findindex(desc, desc->outputidx[i]);
-		if(idx != nil)
-			idx->contracted = 0;
+		c = letter(*p);
+		if(c < 0 || !used[c] || orank == TENSOR_MAX_RANK)
+			return nil;
+		for(i = 0; i < orank; i++)
+			if(ospec[i] == c)
+				return nil;
+		ospec[orank] = c;
+		oshape[orank++] = size[c];
 	}
+	for(i = 0; i < nl; i++)
+		if(size[letters[i]] <= 0)
+			return nil;
 
-	/* Calculate output shape */
-	desc->outputrank = strlen(desc->outputidx);
-	desc->outputshape = mallocz(sizeof(int) * desc->outputrank, 1);
-
-	for(i = 0; i < desc->outputrank; i++){
-		idx = findindex(desc, desc->outputidx[i]);
-		if(idx != nil)
-			desc->outputshape[i] = idx->size;
-		else
-			desc->outputshape[i] = 1;
+	r = tensorcreate(TensorFloat, orank, oshape);
+	if(r == nil)
+		return nil;
+	dr = (float*)r->data;
+	memset(val, 0, sizeof val);
+	for(;;){
+		prod = 1.0;
+		for(k = 0; k < n; k++){
+			off = 0;
+			for(j = 0; j < t[k]->rank; j++)
+				off = off * t[k]->shape[j] + val[spec[k][j]];
+			prod *= ((float*)t[k]->data)[off];
+		}
+		off = 0;
+		for(j = 0; j < orank; j++)
+			off = off * oshape[j] + val[ospec[j]];
+		dr[off] += prod;
+		for(i = nl - 1; i >= 0; i--){
+			if(++val[letters[i]] < size[letters[i]])
+				break;
+			val[letters[i]] = 0;
+		}
+		if(i < 0)
+			break;
 	}
-
-	return desc;
+	return r;
 }
 
-/* Free einsum descriptor */
-static void
-freedesc(EinsumDesc *desc)
-{
-	int i;
-
-	if(desc == nil)
-		return;
-
-	for(i = 0; i < desc->ninputs; i++)
-		free(desc->inputidx[i]);
-	free(desc->outputidx);
-	free(desc->outputshape);
-	free(desc);
-}
-
-/* Convert multi-index to linear index for einsum */
-static ulong
-einsumlinear(int *indices, int *shape, int rank)
-{
-	ulong idx = 0;
-	ulong stride = 1;
-	int i;
-
-	for(i = rank - 1; i >= 0; i--){
-		idx += indices[i] * stride;
-		stride *= shape[i];
-	}
-
-	return idx;
-}
-
-/* Increment multi-index */
-static int
-incrementindex(int *indices, int *shape, int rank)
-{
-	int i;
-
-	for(i = rank - 1; i >= 0; i--){
-		indices[i]++;
-		if(indices[i] < shape[i])
-			return 1;
-		indices[i] = 0;
-	}
-
-	return 0;  /* Overflow */
-}
-
-/* General einsum for two tensors */
+/* einsum of one tensor (b nil) or two */
 Tensor*
 tensoreinsum(char *equation, Tensor *a, Tensor *b)
 {
-	EinsumDesc *desc;
-	Tensor *result;
-	Tensor *tensors[2] = {a, b};
-	float *da, *db, *dr;
-	int outidx[TENSOR_MAX_RANK];
-	int sumidx[TENSOR_MAX_RANK];
-	int aidx[TENSOR_MAX_RANK];
-	int bidx[TENSOR_MAX_RANK];
-	int sumshape[TENSOR_MAX_RANK];
-	int nsumidx;
-	ulong aidxl, bidxl, ridxl;
-	float sum, va, vb;
-	int i, j;
-	IndexDesc *idx;
+	Tensor *t[2];
 
-	if(equation == nil || a == nil || b == nil)
-		return nil;
-
-	/* Parse equation */
-	desc = parseeinsum(equation, tensors, 2);
-	if(desc == nil)
-		return nil;
-
-	/* Create output tensor */
-	result = tensorcreate(TensorFloat, desc->outputrank, desc->outputshape);
-	if(result == nil){
-		freedesc(desc);
-		return nil;
-	}
-
-	da = (float*)a->data;
-	db = (float*)b->data;
-	dr = (float*)result->data;
-
-	/* Build summation index shape */
-	nsumidx = 0;
-	for(i = 0; i < desc->nindices; i++){
-		if(desc->indices[i].contracted){
-			sumshape[nsumidx++] = desc->indices[i].size;
-		}
-	}
-
-	/* Initialize output indices */
-	memset(outidx, 0, sizeof(outidx));
-
-	/* Iterate over all output positions */
-	do {
-		sum = 0.0;
-
-		/* Initialize summation indices */
-		memset(sumidx, 0, sizeof(sumidx));
-
-		/* Iterate over summation indices */
-		do {
-			/* Build tensor A indices */
-			for(i = 0; desc->inputidx[0][i] != '\0'; i++){
-				char c = desc->inputidx[0][i];
-				idx = findindex(desc, c);
-				if(idx == nil)
-					continue;
-
-				if(idx->contracted){
-					/* Find position in sumidx */
-					int pos = 0;
-					for(j = 0; j < desc->nindices; j++){
-						if(desc->indices[j].contracted){
-							if(desc->indices[j].name == c){
-								aidx[i] = sumidx[pos];
-								break;
-							}
-							pos++;
-						}
-					}
-				} else {
-					/* Find position in outidx */
-					for(j = 0; desc->outputidx[j] != '\0'; j++){
-						if(desc->outputidx[j] == c){
-							aidx[i] = outidx[j];
-							break;
-						}
-					}
-				}
-			}
-
-			/* Build tensor B indices */
-			for(i = 0; desc->inputidx[1][i] != '\0'; i++){
-				char c = desc->inputidx[1][i];
-				idx = findindex(desc, c);
-				if(idx == nil)
-					continue;
-
-				if(idx->contracted){
-					/* Find position in sumidx */
-					int pos = 0;
-					for(j = 0; j < desc->nindices; j++){
-						if(desc->indices[j].contracted){
-							if(desc->indices[j].name == c){
-								bidx[i] = sumidx[pos];
-								break;
-							}
-							pos++;
-						}
-					}
-				} else {
-					/* Find position in outidx */
-					for(j = 0; desc->outputidx[j] != '\0'; j++){
-						if(desc->outputidx[j] == c){
-							bidx[i] = outidx[j];
-							break;
-						}
-					}
-				}
-			}
-
-			/* Get values and multiply */
-			aidxl = einsumlinear(aidx, a->shape, a->rank);
-			bidxl = einsumlinear(bidx, b->shape, b->rank);
-
-			if(aidxl < a->nelems && bidxl < b->nelems){
-				va = da[aidxl];
-				vb = db[bidxl];
-				sum += va * vb;
-			}
-
-		} while(nsumidx > 0 && incrementindex(sumidx, sumshape, nsumidx));
-
-		/* Store result */
-		ridxl = einsumlinear(outidx, desc->outputshape, desc->outputrank);
-		if(ridxl < result->nelems)
-			dr[ridxl] = sum;
-
-	} while(incrementindex(outidx, desc->outputshape, desc->outputrank));
-
-	freedesc(desc);
-	return result;
+	t[0] = a;
+	t[1] = b;
+	return einsumn(equation, t, b == nil ? 1 : 2);
 }
 
-/* Einsum for three tensors */
 Tensor*
 tensoreinsum3(char *equation, Tensor *a, Tensor *b, Tensor *c)
 {
-	/* For three tensors, compute (A op B) op C */
-	Tensor *ab, *result;
-	char *arrow, *comma1, *comma2;
-	char eq1[128], eq2[128];
+	Tensor *t[3];
 
-	if(equation == nil || a == nil || b == nil || c == nil)
-		return nil;
-
-	/* Split into two operations */
-	arrow = strstr(equation, "->");
-	comma1 = strchr(equation, ',');
-	comma2 = strchr(comma1 + 1, ',');
-
-	if(comma2 == nil){
-		/* Only two inputs specified, just use regular einsum */
-		return tensoreinsum(equation, a, b);
-	}
-
-	/* First operation: A,B -> temp */
-	memset(eq1, 0, sizeof(eq1));
-	strncpy(eq1, equation, comma2 - equation);
-
-	/* Create temp indices for intermediate result */
-	strcat(eq1, "->");
-	/* Use unique intermediate indices */
-	strcat(eq1, "xy");
-
-	ab = tensoreinsum(eq1, a, b);
-	if(ab == nil)
-		return nil;
-
-	/* Second operation: temp,C -> output */
-	snprint(eq2, sizeof(eq2), "xy,%s%s", comma2 + 1, arrow);
-
-	result = tensoreinsum(eq2, ab, c);
-	tensorfree(ab);
-
-	return result;
+	t[0] = a;
+	t[1] = b;
+	t[2] = c;
+	return einsumn(equation, t, 3);
 }
 
-/* Variadic einsum */
 Tensor*
 tensoreinsumv(char *equation, Tensor **tensors, int n)
 {
-	Tensor *result, *temp;
-	int i;
-
-	if(n == 0 || tensors == nil)
-		return nil;
-
-	if(n == 1)
-		return tensorcopy(tensors[0]);
-
-	if(n == 2)
-		return tensoreinsum(equation, tensors[0], tensors[1]);
-
-	/* For more tensors, chain the operations */
-	result = tensoreinsum("ij,jk->ik", tensors[0], tensors[1]);
-	for(i = 2; i < n; i++){
-		temp = tensoreinsum("ij,jk->ik", result, tensors[i]);
-		tensorfree(result);
-		result = temp;
-		if(result == nil)
-			return nil;
-	}
-
-	return result;
+	return einsumn(equation, tensors, n);
 }
 
 /* Tensor contraction on specified axes */
@@ -439,7 +171,7 @@ tensorcontract(Tensor *a, Tensor *b, int *axes_a, int *axes_b, int naxes)
 	char equation[128];
 	char aidx[32], bidx[32], oidx[32];
 	int i, j, pos;
-	int contracted[MAX_INDICES];
+	int contracted[TENSOR_MAX_RANK];
 	char c;
 
 	if(a == nil || b == nil)

@@ -54,6 +54,10 @@ ip
 	esp
 
 misc
+	cogatom
+	cogmem
+	cogproc
+	syscog
 	pci
 	rdb
 	coproc

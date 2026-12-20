@@ -94,7 +94,7 @@ cogplan9/
 │
 ├── sys/src/                    ← Plan9Cog Source
 │   ├── libatomspace/           ← AtomSpace lib
-│   ├── libpln/                 ← PLN lib
+│   ├── libtensorlogic/         ← TLN lib
 │   ├── libplan9cog/            ← Main lib
 │   └── cmd/                    ← Commands
 │       ├── cogctl/             ← CLI tool
@@ -192,7 +192,7 @@ cogplan9/
 │          Application Layer                   │
 │  ┌──────────────────────────────────────┐   │
 │  │       Plan9Cog Components            │   │
-│  │  (libatomspace, libpln, cogctl)      │   │
+│  │(libatomspace, libtensorlogic, cogctl)│   │
 │  └──────────────────────────────────────┘   │
 └───────────────────┬─────────────────────────┘
                     │

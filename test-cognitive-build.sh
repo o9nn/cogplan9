@@ -115,13 +115,13 @@ COGNITIVE_FUNCS=(
     "cogprocinit"
     "cogmeminit"
     "cogatomspaceinit"
-    "cogplninit"
+    "cogtlninit"
     "cogecaninit"
     "cogtensorinit"
     "cogprocalloc"
     "cogprocextfree"
     "tensoreinsum"
-    "tensortv"
+    "tensorweight"
     "tensorembed"
     "runcognitvetests"
 )
@@ -191,10 +191,10 @@ else
     log_fail "cogtensor.c: tensoreinsum function missing"
 fi
 
-if grep -q "tensortv" "$KERNEL_PORT/cogtensor.c"; then
-    log_pass "cogtensor.c: tensortv function found"
+if grep -q "tensorweight" "$KERNEL_PORT/cogtensor.c"; then
+    log_pass "cogtensor.c: tensorweight function found"
 else
-    log_fail "cogtensor.c: tensortv function missing"
+    log_fail "cogtensor.c: tensorweight function missing"
 fi
 
 if grep -q "tensorembed" "$KERNEL_PORT/cogtensor.c"; then
@@ -218,10 +218,10 @@ else
     log_fail "cogtest.c: AtomSpace tests missing"
 fi
 
-if grep -q "test_pln_deduction" "$KERNEL_PORT/cogtest.c"; then
-    log_pass "cogtest.c: PLN tests found"
+if grep -q "test_tln_join" "$KERNEL_PORT/cogtest.c"; then
+    log_pass "cogtest.c: TLN tests found"
 else
-    log_fail "cogtest.c: PLN tests missing"
+    log_fail "cogtest.c: TLN tests missing"
 fi
 
 if grep -q "test_ecan_stimulate" "$KERNEL_PORT/cogtest.c"; then
@@ -390,6 +390,7 @@ echo "--- Checking Phase 2D: Cognitive System Calls ---"
 SYSCALL_H="sys/src/libc/9syscall/sys.h"
 SYSPROC="sys/src/9/port/sysproc.c"
 SYSTAB="sys/src/9/port/systab.h"
+SYSCOG="sys/src/9/port/syscog.c"
 
 if grep -q "COGTHINK" "$SYSCALL_H"; then
     log_pass "$SYSCALL_H: COGTHINK syscall number defined"
@@ -421,40 +422,40 @@ else
     log_fail "$SYSCALL_H: COGSPREAD syscall number missing"
 fi
 
-if grep -q "sys_cogthink" "$SYSPROC"; then
-    log_pass "$SYSPROC: sys_cogthink handler found"
+if grep -q "^syscogthink(" "$SYSCOG"; then
+    log_pass "$SYSCOG: syscogthink handler found"
 else
-    log_fail "$SYSPROC: sys_cogthink handler missing"
+    log_fail "$SYSCOG: syscogthink handler missing"
 fi
 
-if grep -q "sys_cogwait" "$SYSPROC"; then
-    log_pass "$SYSPROC: sys_cogwait handler found"
+if grep -q "^syscogwait(" "$SYSCOG"; then
+    log_pass "$SYSCOG: syscogwait handler found"
 else
-    log_fail "$SYSPROC: sys_cogwait handler missing"
+    log_fail "$SYSCOG: syscogwait handler missing"
 fi
 
-if grep -q "sys_coginfer" "$SYSPROC"; then
-    log_pass "$SYSPROC: sys_coginfer handler found"
+if grep -q "^syscoginfer(" "$SYSCOG"; then
+    log_pass "$SYSCOG: syscoginfer handler found"
 else
-    log_fail "$SYSPROC: sys_coginfer handler missing"
+    log_fail "$SYSCOG: syscoginfer handler missing"
 fi
 
-if grep -q "sys_cogfocus" "$SYSPROC"; then
-    log_pass "$SYSPROC: sys_cogfocus handler found"
+if grep -q "^syscogfocus(" "$SYSCOG"; then
+    log_pass "$SYSCOG: syscogfocus handler found"
 else
-    log_fail "$SYSPROC: sys_cogfocus handler missing"
+    log_fail "$SYSCOG: syscogfocus handler missing"
 fi
 
-if grep -q "sys_cogspread" "$SYSPROC"; then
-    log_pass "$SYSPROC: sys_cogspread handler found"
+if grep -q "^syscogspread(" "$SYSCOG"; then
+    log_pass "$SYSCOG: syscogspread handler found"
 else
-    log_fail "$SYSPROC: sys_cogspread handler missing"
+    log_fail "$SYSCOG: syscogspread handler missing"
 fi
 
-if grep -q "sys_cogthink" "$SYSTAB"; then
-    log_pass "$SYSTAB: sys_cogthink registered in systab"
+if [ "$(grep -c '\[COGTHINK\]' "$SYSTAB")" = 2 ] && grep -q "\[COGTHINK\].*syscogthink" "$SYSTAB"; then
+    log_pass "$SYSTAB: syscogthink registered once in systab"
 else
-    log_fail "$SYSTAB: sys_cogthink not registered in systab"
+    log_fail "$SYSTAB: syscogthink not registered once in systab"
 fi
 
 if grep -q "COGTHINK" "$SYSTAB"; then

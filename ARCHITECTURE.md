@@ -48,37 +48,41 @@ Core libraries implementing cognitive computing primitives:
 ```
 
 **Structures:**
-- `Atom`: Nodes and links with truth/attention values
+- `Atom`: Nodes and links, each with a key -> Value table and an attention value
 - `AtomSpace`: Hypergraph container
-- `TruthValue`: Probabilistic strength and confidence
+- `Value`: A vector of floats stored on an atom under a key atom
 - `AttentionValue`: STI, LTI, VLTI importance
 
 **Operations:**
 - Create/delete atoms and links
 - Query and pattern matching
-- Truth value manipulation
+- Value get/set by key (`atomsetvalue`, `atomgetvalue`)
 - Attention value management
 - Serialization/deserialization
 
-#### libpln - Probabilistic Logic Networks
+#### libtensorlogic - Tensor Logic Networks
 
 ```
-/sys/src/libpln/
-├── pln.c: PLN inference engine
-└── ure.c: Unified Rule Engine
+/sys/src/libtensorlogic/
+├── tensor.c, einsum.c, nonlinear.c: Tensors, Einstein summation, nonlinearities
+├── logic.c, kernel.c, graphmodel.c, embedding.c: Tensor logic programs and models
+├── atomrel.c: AtomSpace <-> tensor bridge
+└── tln.c: TLN inference engine
 ```
 
-**Formulas:**
-- Deduction: A→B, B→C ⇒ A→C
-- Induction: A→B ⇒ B→A (probabilistic)
-- Abduction: A→B, B→C ⇒ C→A (probabilistic)
-- Revision: Combine multiple evidence sources
-- Boolean: AND, OR, NOT with uncertainty
+**Relations:**
+- A link type is a relation held as a tensor indexed by atoms
+- Entry [i,j] is the weight of the link between atoms i and j, 0 if there is none
+- A link's weight is one float, kept as a one-float Value under a key atom (default `tlnweightkey`); a link without it weighs 1
+
+**Rules:**
+- A rule is the tensor equation Head[x,z] = f(sum_y Body0[x,y] * Body1[y,z])
+- f is a nonlinearity: `TensorStep` (Boolean deduction), `TensorSigmoid` (soft deduction), `TensorNoOp` (raw sum of products)
+- `tlninit` installs transitivity of InheritanceLink and ImplicationLink as step equations; `tlnaddrule` adds more
 
 **Inference:**
-- Forward chaining: Given premises, derive conclusions
-- Backward chaining: Given goal, find supporting premises
-- Direct evaluation: Compute truth value for query
+- Forward chaining (`tlnforward`): evaluate every rule and write each new entry back as a link carrying its weight
+- Query (`tlnquery`): the weight of a link between two atoms, 0 if there is no link
 
 #### libplan9cog - System Integration
 
@@ -113,8 +117,8 @@ Exposes AtomSpace operations via 9P protocol at `/mnt/cog`:
 /mnt/cog/
 ├── atoms: List all atoms
 ├── atomctl: Control atom operations
-├── pln: PLN inference results
-├── plnctl: Control PLN inference
+├── tln: Inference results
+├── tlnctl: Control inference
 ├── ecan: ECAN state
 ├── ecanctl: Control ECAN
 ├── pattern: Pattern matching
@@ -126,7 +130,7 @@ Exposes AtomSpace operations via 9P protocol at `/mnt/cog`:
 - Read files: Query cognitive state
 - Write to ctl files: Issue commands
 - 9P messages: Standard file operations
-- Cognitive extensions: Custom Tcogatom, Tcogpln, etc.
+- Cognitive extensions: Custom Tcogatom, Tcogtln, etc.
 
 ### Layer 4: Applications and Tools
 
@@ -144,8 +148,8 @@ Command-line interface for cognitive operations:
 cogctl atom create <type> <name>
 cogctl atom list
 cogctl atom info <id>
-cogctl pln infer <query>
-cogctl pln stats
+cogctl tln infer [steps]
+cogctl tln stats
 cogctl ecan update
 cogctl ecan focus
 cogctl info
@@ -159,7 +163,7 @@ cogctl info
 
 Interactive demonstrations of Plan9Cog capabilities:
 - AtomSpace operations
-- PLN inference examples
+- TLN forward chaining example
 - ECAN attention allocation
 - System information
 
@@ -176,22 +180,29 @@ struct Atom {
     char *name;         // Name (for nodes)
     Atom **outgoing;    // Outgoing atoms (for links)
     int noutgoing;      // Number of outgoing atoms
-    TruthValue tv;      // Probabilistic truth value
+    AtomValue *values;  // Key -> Value table
     AttentionValue av;  // Attention allocation
 };
 ```
 
-### TruthValue
+### Value
 
-Probabilistic assessment of truth:
+A vector of floats, stored on an atom under a key atom:
 
 ```c
-struct TruthValue {
-    float strength;     // Probability of truth [0.0-1.0]
-    float confidence;   // Confidence in assessment [0.0-1.0]
-    ulong count;        // Evidence count
+struct Value {
+    int n;              // Number of floats
+    double *v;          // The floats
+};
+
+struct AtomValue {
+    Atom *key;          // Key atom
+    Value *val;         // Value stored under the key
+    AtomValue *next;
 };
 ```
+
+A link weight is a one-float Value read and written with `atomweight` and `atomsetweight`.
 
 ### AttentionValue
 
@@ -232,14 +243,17 @@ Recursive graph pattern matching:
 
 Complexity: O(n*m) where n=atoms, m=pattern size
 
-### PLN Deduction
+### TLN Deduction
 
-Compute A→C from A→B and B→C:
+Compute the relation A→C from the relations A→B and B→C as a tensor join:
 
 ```
-strength(A→C) = strength(A→B) * strength(B→C)
-confidence(A→C) = confidence(A→B) * confidence(B→C)
+AC[x,z] = f(sum_y AB[x,y] * BC[y,z])
 ```
+
+Each term is the product of two link weights; f is the rule's nonlinearity (step, sigmoid or none).
+
+Complexity: O(n^3) per rule and step for n indexed atoms (dense relations)
 
 ### ECAN Update
 
@@ -316,7 +330,7 @@ Standard Plan 9 file protocol for all operations:
 - `Tread/Rread`: Read atom data
 - `Twrite/Rwrite`: Write commands
 - Custom: `Tcogatom/Rcogatom` for atom operations
-- Custom: `Tcogpln/Rcogpln` for PLN inference
+- Custom: `Tcogtln/Rcogtln` for TLN inference
 
 ## Memory Management
 
@@ -358,12 +372,12 @@ Specialized memory for cognitive operations:
 - Index by type for faster queries
 - B-tree for sorted access
 
-### PLN Inference
+### TLN Inference
 
-- Single rule: O(1)
-- Forward chaining: O(r*d) where r=rules, d=depth
-- Backward chaining: O(r*d)
-- URE chaining: O(r*i) where i=iterations
+- Build a relation: O(a*n) where a=atoms, n=indexed atoms
+- One rule (tensor join): O(n^3)
+- Forward chaining: O(r*s*n^3) where r=rules, s=steps
+- Query: O(a) link lookup
 
 ### ECAN
 
@@ -448,7 +462,7 @@ Specialized memory for cognitive operations:
 ### OpenCog
 
 - Goertzel et al., "OpenCog: A Software Framework for Integrative AGI", AGI 2008
-- Goertzel et al., "Probabilistic Logic Networks", Springer 2009
+- Domingos, "Tensor Logic: The Language of AI", 2025
 
 ### Cognitive Computing
 

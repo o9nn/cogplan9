@@ -86,6 +86,8 @@ enum
 /*
  * Initialize rule registry
  */
+static void	cogureadddefaultrules(void);
+
 void
 cogureinit(void)
 {
@@ -97,7 +99,7 @@ cogureinit(void)
 	rulereg->rules = smalloc(sizeof(CogRule*) * rulereg->maxrules);
 	rulereg->nrules = 0;
 	
-	/* Register default PLN rules */
+	/* Register default TLN rules */
 	cogureadddefaultrules();
 }
 
@@ -176,9 +178,9 @@ findrule(char *name)
 }
 
 /*
- * Add default PLN rules
+ * Add default TLN rules
  */
-void
+static void
 cogureadddefaultrules(void)
 {
 	/* Deduction rules */
@@ -198,10 +200,6 @@ cogureadddefaultrules(void)
 	/* Abduction rules */
 	cogureaddrule("abduction.Simple", RuleAbduction,
 		"Implication(A,B) & B => A [hypothesis]");
-	
-	/* Revision rules */
-	cogureaddrule("revision.TruthValue", RuleCustom,
-		"Atom(A,TV1) & Atom(A,TV2) => Atom(A,Revised(TV1,TV2))");
 }
 
 /*
@@ -210,11 +208,11 @@ cogureadddefaultrules(void)
 static long
 readctl(CogRule *r, void *va, long n, vlong offset)
 {
-	char buf[256];
+	char buf[256], fw[32];
 	
 	lock(r);
-	snprint(buf, sizeof buf, "enabled %d\nweight %.3f\n",
-		r->enabled, r->weight);
+	snprint(buf, sizeof buf, "enabled %d\nweight %s\n",
+		r->enabled, cogftoa(fw, sizeof fw, r->weight, 3));
 	unlock(r);
 	
 	return readstr(offset, va, n, buf);
@@ -248,7 +246,7 @@ writectl(CogRule *r, void *va, long n)
 		r->enabled = 0;
 	}
 	else if(strcmp(fields[0], "weight") == 0){
-		r->weight = atof(fields[1]);
+		r->weight = cogstrtof(fields[1]);
 	}
 	else if(strcmp(fields[0], "reset") == 0){
 		r->applied = 0;
@@ -288,7 +286,7 @@ readdef(CogRule *r, void *va, long n, vlong offset)
 static long
 readstats(CogRule *r, void *va, long n, vlong offset)
 {
-	char buf[1024];
+	char buf[1024], fw[32], fr[32], fa[32];
 	float avgtime;
 	
 	lock(r);
@@ -299,23 +297,23 @@ readstats(CogRule *r, void *va, long n, vlong offset)
 		"name %s\n"
 		"type %d\n"
 		"enabled %d\n"
-		"weight %.3f\n"
+		"weight %s\n"
 		"applied %ld\n"
 		"succeeded %ld\n"
 		"failed %ld\n"
-		"successrate %.2f%%\n"
+		"successrate %s%%\n"
 		"totaltime %lld µs\n"
-		"avgtime %.2f µs\n",
+		"avgtime %s µs\n",
 		r->name,
 		r->type,
 		r->enabled,
-		r->weight,
+		cogftoa(fw, sizeof fw, r->weight, 3),
 		r->applied,
 		r->succeeded,
 		r->failed,
-		r->applied > 0 ? (100.0 * r->succeeded / r->applied) : 0.0,
+		cogftoa(fr, sizeof fr, r->applied > 0 ? (100.0 * r->succeeded / r->applied) : 0.0, 2),
 		r->totaltime,
-		avgtime);
+		cogftoa(fa, sizeof fa, avgtime, 2));
 	
 	unlock(r);
 	
@@ -347,7 +345,7 @@ readtrace(CogRule *r, void *va, long n, vlong offset)
 
 /*
  * Update rule statistics
- * Called by PLN inference engine
+ * Called by TLN inference engine
  */
 void
 cogurestats(char *rulename, int succeeded, vlong exectime)
@@ -370,7 +368,7 @@ cogurestats(char *rulename, int succeeded, vlong exectime)
 
 /*
  * Set rule trace
- * Called by PLN inference engine during execution
+ * Called by TLN inference engine during execution
  */
 void
 coguretrace(char *rulename, char *trace, int tracelen)
@@ -403,7 +401,7 @@ void
 cogurelistrules(char *buf, int bufsize)
 {
 	CogRule *r;
-	char *s;
+	char *s, fw[32];
 	int i;
 	
 	if(rulereg == nil){
@@ -418,10 +416,10 @@ cogurelistrules(char *buf, int bufsize)
 	for(i = 0; i < rulereg->nrules; i++){
 		r = rulereg->rules[i];
 		lock(r);
-		s += snprint(s, bufsize - (s - buf), "%s %c %.2f %ld/%ld\n",
+		s += snprint(s, bufsize - (s - buf), "%s %c %s %ld/%ld\n",
 			r->name,
 			r->enabled ? 'E' : 'D',
-			r->weight,
+			cogftoa(fw, sizeof fw, r->weight, 2),
 			r->succeeded,
 			r->applied);
 		unlock(r);

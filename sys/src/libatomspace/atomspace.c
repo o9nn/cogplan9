@@ -137,6 +137,128 @@ hashfree(AtomHash *h)
 	free(h);
 }
 
+/* Allocate a Value holding a copy of the n floats at v */
+Value*
+valuenew(double *v, int n)
+{
+	Value *val;
+
+	if(n < 0)
+		return nil;
+
+	val = mallocz(sizeof(Value), 1);
+	if(val == nil)
+		return nil;
+
+	val->n = n;
+	if(n > 0){
+		val->v = mallocz(sizeof(double) * n, 1);
+		if(val->v == nil){
+			free(val);
+			return nil;
+		}
+		if(v != nil)
+			memmove(val->v, v, sizeof(double) * n);
+	}
+	return val;
+}
+
+void
+valuefree(Value *val)
+{
+	if(val == nil)
+		return;
+	free(val->v);
+	free(val);
+}
+
+/* Free an atom's whole value table */
+static void
+valuesfree(Atom *a)
+{
+	AtomValue *e, *next;
+
+	for(e = a->values; e != nil; e = next){
+		next = e->next;
+		valuefree(e->val);
+		free(e);
+	}
+	a->values = nil;
+}
+
+/* Free an atom and everything it owns */
+static void
+atomfree(Atom *a)
+{
+	valuesfree(a);
+	free(a->name);
+	free(a->outgoing);
+	free(a);
+}
+
+/*
+ * Store a copy of val on atom a under key.
+ * A nil val removes the key.  Returns 0, or -1 on error.
+ */
+int
+atomsetvalue(Atom *a, Atom *key, Value *val)
+{
+	AtomValue *e, **l;
+	Value *copy;
+
+	if(a == nil || key == nil)
+		return -1;
+
+	for(l = &a->values; (e = *l) != nil; l = &e->next)
+		if(e->key == key)
+			break;
+
+	if(val == nil){
+		if(e != nil){
+			*l = e->next;
+			valuefree(e->val);
+			free(e);
+		}
+		return 0;
+	}
+
+	copy = valuenew(val->v, val->n);
+	if(copy == nil)
+		return -1;
+
+	if(e != nil){
+		valuefree(e->val);
+		e->val = copy;
+		return 0;
+	}
+
+	e = mallocz(sizeof(AtomValue), 1);
+	if(e == nil){
+		valuefree(copy);
+		return -1;
+	}
+	e->key = key;
+	e->val = copy;
+	e->next = nil;
+	*l = e;
+	return 0;
+}
+
+/* The Value stored on a under key, or nil.  It belongs to the atom. */
+Value*
+atomgetvalue(Atom *a, Atom *key)
+{
+	AtomValue *e;
+
+	if(a == nil || key == nil)
+		return nil;
+
+	for(e = a->values; e != nil; e = e->next)
+		if(e->key == key)
+			return e->val;
+	return nil;
+}
+
 AtomSpace*
 atomspacecreate(void)
 {
@@ -177,9 +299,7 @@ atomspacefree(AtomSpace *as)
 			if(globalhash != nil)
 				hashremove(globalhash, as->atoms[i]->id);
 
-			free(as->atoms[i]->name);
-			free(as->atoms[i]->outgoing);
-			free(as->atoms[i]);
+			atomfree(as->atoms[i]);
 		}
 	}
 	unlock(as);
@@ -236,11 +356,7 @@ atomcreate(AtomSpace *as, int type, char *name)
 	a->name = name ? strdup(name) : nil;
 	a->outgoing = nil;
 	a->noutgoing = 0;
-	
-	/* Default truth value */
-	a->tv.strength = 0.5;
-	a->tv.confidence = 0.0;
-	a->tv.count = 0;
+	a->values = nil;
 	
 	/* Default attention value */
 	a->av.sti = 0;
@@ -275,11 +391,7 @@ linkcreate(AtomSpace *as, int type, Atom **outgoing, int n)
 	} else {
 		a->outgoing = nil;
 	}
-	
-	/* Default truth value */
-	a->tv.strength = 0.5;
-	a->tv.confidence = 0.0;
-	a->tv.count = 0;
+	a->values = nil;
 	
 	/* Default attention value */
 	a->av.sti = 0;
@@ -293,6 +405,9 @@ Atom*
 atomfind(AtomSpace *as, ulong id)
 {
 	Atom *a;
+
+	if(as == nil)
+		return nil;
 
 	/* Use hash table for O(1) lookup */
 	if(globalhash != nil){
@@ -317,8 +432,11 @@ atomfind(AtomSpace *as, ulong id)
 int
 atomdelete(AtomSpace *as, ulong id)
 {
-	int i;
+	int i, j;
 	Atom *a;
+
+	if(as == nil)
+		return -1;
 
 	/* Remove from hash table */
 	if(globalhash != nil)
@@ -328,9 +446,11 @@ atomdelete(AtomSpace *as, ulong id)
 	for(i = 0; i < as->natoms; i++){
 		a = as->atoms[i];
 		if(a && a->id == id){
-			free(a->name);
-			free(a->outgoing);
-			free(a);
+			/* Values stored under this atom as key lose their key */
+			for(j = 0; j < as->natoms; j++)
+				if(as->atoms[j] != nil && as->atoms[j] != a)
+					atomsetvalue(as->atoms[j], a, nil);
+			atomfree(a);
 			as->atoms[i] = nil;
 			unlock(as);
 			return 0;
@@ -340,50 +460,50 @@ atomdelete(AtomSpace *as, ulong id)
 	return -1;
 }
 
-TruthValue
-atomgettruth(Atom *a)
-{
-	return a->tv;
-}
-
-void
-atomsettruth(Atom *a, TruthValue tv)
-{
-	a->tv = tv;
-}
-
 AttentionValue
 atomgetattention(Atom *a)
 {
+	AttentionValue none;
+
+	if(a == nil){
+		memset(&none, 0, sizeof none);
+		return none;
+	}
 	return a->av;
 }
 
 void
 atomsetattention(Atom *a, AttentionValue av)
 {
-	a->av = av;
+	if(a != nil)
+		a->av = av;
 }
 
+/* the atoms pred accepts; a nil pred accepts every atom */
 Atom**
 atomquery(AtomSpace *as, AtomPredicate pred, void *arg, int *n)
 {
-	Atom **results;
+	Atom **results, **nr;
 	int i, count, maxresults;
 	
+	*n = 0;
+	if(as == nil)
+		return nil;
 	maxresults = 128;
 	results = mallocz(sizeof(Atom*) * maxresults, 1);
-	if(results == nil){
-		*n = 0;
+	if(results == nil)
 		return nil;
-	}
 	
 	count = 0;
 	lock(as);
 	for(i = 0; i < as->natoms; i++){
-		if(as->atoms[i] && pred(as->atoms[i], arg)){
+		if(as->atoms[i] && (pred == nil || pred(as->atoms[i], arg))){
 			if(count >= maxresults){
+				nr = realloc(results, sizeof(Atom*) * maxresults * 2);
+				if(nr == nil)
+					break;
+				results = nr;
 				maxresults *= 2;
-				results = realloc(results, sizeof(Atom*) * maxresults);
 			}
 			results[count++] = as->atoms[i];
 		}
@@ -401,12 +521,13 @@ atomgetincoming(AtomSpace *as, Atom *a, int *n)
 	Atom *link;
 	int i, j, count, maxresults;
 	
+	*n = 0;
+	if(as == nil || a == nil)
+		return nil;
 	maxresults = 128;
 	results = mallocz(sizeof(Atom*) * maxresults, 1);
-	if(results == nil){
-		*n = 0;
+	if(results == nil)
 		return nil;
-	}
 	
 	count = 0;
 	lock(as);

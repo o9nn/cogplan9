@@ -305,7 +305,7 @@ cd cogplan9
 ```bash
 # Build all libraries
 cd sys/src
-for lib in libatomspace libpln libplan9cog; do
+for lib in libatomspace libtensorlogic libplan9cog; do
   cd $lib
   mk install
   cd ..
@@ -441,7 +441,7 @@ which mk
 ```bash
 # Build libraries in order
 cd sys/src/libatomspace && mk install
-cd ../libpln && mk install
+cd ../libtensorlogic && mk install
 cd ../libplan9cog && mk install
 ```
 

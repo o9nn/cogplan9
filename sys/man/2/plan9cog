@@ -1,6 +1,6 @@
 .TH PLAN9COG 2
 .SH NAME
-atomspace, pln, ecan, machspace \- cognitive computing library
+atomspace, tln, ecan, machspace \- cognitive computing library
 .SH SYNOPSIS
 .B #include <u.h>
 .br
@@ -18,15 +18,27 @@ atomspace, pln, ecan, machspace \- cognitive computing library
 .PP
 .B Atom* linkcreate(AtomSpace *as, int type, Atom **outgoing, int n)
 .PP
-.B TruthValue plndeduction(TruthValue a, TruthValue b)
+.B int atomsetvalue(Atom *a, Atom *key, Value *val)
+.PP
+.B Value* atomgetvalue(Atom *a, Atom *key)
+.PP
+.B int atomsetweight(Atom *a, Atom *key, double w)
+.PP
+.B double atomweight(Atom *a, Atom *key)
+.PP
+.B TlnInference* tlninit(AtomSpace *as)
+.PP
+.B int tlnforward(TlnInference *tln, int maxsteps)
+.PP
+.B double tlnquery(TlnInference *tln, int linktype, Atom *x, Atom *y)
 .PP
 .B EcanNetwork* ecaninit(AtomSpace *as, short totalsti, short totallti)
 .PP
 .I ... and many more (see DESCRIPTION)
 .SH DESCRIPTION
 The Plan9Cog library provides cognitive computing capabilities for Plan 9,
-including hypergraph knowledge representation (AtomSpace), uncertain reasoning
-(PLN), and attention allocation (ECAN).
+including hypergraph knowledge representation (AtomSpace), inference by tensor
+equations (TLN), and attention allocation (ECAN).
 .SS AtomSpace
 The AtomSpace is a hypergraph database for representing knowledge:
 .TP
@@ -54,28 +66,114 @@ and others.
 .B atomfind(as, id)
 Finds an atom by its unique identifier.
 .TP
-.B atomsettruth(a, tv)
-Sets the truth value of an atom.
+.B valuenew(v, n)
+Creates a Value, a vector of
+.I n
+floats copied from
+.IR v .
+.B valuefree
+frees it.
+.TP
+.B atomsetvalue(a, key, val)
+Stores a copy of
+.I val
+on the atom under the key atom
+.IR key ;
+a nil
+.I val
+removes the key.
+.TP
+.B atomgetvalue(a, key)
+Returns the Value stored under
+.IR key ,
+or nil if there is none.
+The Value is owned by the atom.
 .TP
 .B atomgetattention(a)
 Gets the attention value of an atom.
-.SS PLN (Probabilistic Logic Networks)
-PLN provides uncertain reasoning over the AtomSpace:
+.SS TLN (Tensor Logic Networks)
+TLN performs inference over the AtomSpace by tensor equations.
+A link type is a relation held as a tensor indexed by atoms: entry [i,j]
+is the weight of the link from atom i to atom j, and 0 if there is no such link.
+A link's weight is one float, kept on the link as a one-float Value under
+a key atom; a link without that Value weighs 1.
 .TP
-.B plninit(as)
-Initializes a PLN inference engine.
+.B tlnweightkey(as)
+Finds or creates the default weight key, a
+.B PredicateNode
+named
+.BR weight ,
+the key the
+.B tln
+file of the cogfs protocol uses.
 .TP
-.B plndeduction(a, b)
-Computes deduction: given A→B and B→C, infers A→C.
+.B atomsetweight(a, key, w)
+Sets the weight of a link.
 .TP
-.B plninduction(a, b)
-Computes induction: given A→B, infers B→A with probability.
+.B atomweight(a, key)
+Returns the weight of a link, 1.0 if it has no Value under
+.IR key .
 .TP
-.B plnrevision(a, b)
-Combines evidence from multiple sources.
+.B atomindexbuild(as)
+Numbers the atoms that relations are indexed by.
 .TP
-.B plnand(a, b)
-Computes probabilistic AND.
+.B atomrelbuild(as, ix, linktype, key)
+Builds the relation tensor of a link type.
+.TP
+.B atomrelstore(rel, as, ix, linktype, key, threshold)
+Writes the entries of a relation above
+.I threshold
+back as links carrying those weights.
+.TP
+.B atomrelfindlink(as, linktype, x, y)
+Finds the link of the given type from
+.I x
+to
+.IR y .
+.TP
+.B tlninit(as)
+Initializes a TLN inference engine with rules for the transitivity of
+.B InheritanceLink
+and
+.BR ImplicationLink .
+.B tlnfree
+frees it.
+.TP
+.B tlnaddrule(tln, name, head, body0, body1, nonlin)
+Adds the rule Head[x,z] = f(sum_y Body0[x,y] * Body1[y,z]),
+where
+.IR head ,
+.I body0
+and
+.I body1
+are link types and
+.I nonlin
+selects f:
+.B TensorClamp
+for the sum kept between 0 and 1, which the transitivity rules of
+.B tlninit
+use,
+.B TensorStep
+for Boolean deduction,
+.B TensorSigmoid
+for soft deduction,
+.B TensorNoOp
+for the raw sum of products.
+.TP
+.B tlnforward(tln, maxsteps)
+Forward chaining: evaluates every rule and writes each entry back as a
+link, or raises the weight of the link already there when the entry is
+greater, until no weight rises or
+.I maxsteps
+steps have run.
+Returns the number of links made or raised.
+.TP
+.B tlnquery(tln, linktype, x, y)
+Returns the weight of the link from
+.I x
+to
+.IR y ,
+0 if there is none.
 .SS ECAN (Economic Attention Network)
 ECAN manages attention allocation across atoms:
 .TP
@@ -92,15 +190,15 @@ Allocates STI to an atom.
 Returns the top
 .I n
 atoms in the attentional focus.
-.SS Truth Values
-Truth values represent probabilistic assessments:
+.SS Values
+A Value is a vector of floats; each atom carries a table from key atoms
+to Values:
 .IP
 .EX
-typedef struct TruthValue TruthValue;
-struct TruthValue {
-    float strength;     /* probability [0.0-1.0] */
-    float confidence;   /* confidence [0.0-1.0] */
-    ulong count;        /* evidence count */
+typedef struct Value Value;
+struct Value {
+    int n;              /* number of floats */
+    double *v;          /* the floats */
 };
 .EE
 .SS Attention Values
@@ -126,25 +224,31 @@ void
 main(void)
 {
     Plan9Cog *p9c;
-    Atom *cat, *animal, *link;
+    Atom *cat, *animal, *living, *link, *key;
     Atom *outgoing[2];
-    TruthValue tv;
+    int n;
 
     p9c = plan9coginit();
     
     cat = atomcreate(p9c->atomspace, ConceptNode, "cat");
     animal = atomcreate(p9c->atomspace, ConceptNode, "animal");
+    living = atomcreate(p9c->atomspace, ConceptNode, "living");
+    key = tlnweightkey(p9c->atomspace);
     
     outgoing[0] = cat;
     outgoing[1] = animal;
     link = linkcreate(p9c->atomspace, InheritanceLink, outgoing, 2);
+    atomsetweight(link, key, 0.9);
+    print("Created: %s %s\\n", cogatomstr(link), cogvaluesstr(link));
     
-    tv.strength = 0.9;
-    tv.confidence = 0.8;
-    tv.count = 10;
-    atomsettruth(link, tv);
+    outgoing[0] = animal;
+    outgoing[1] = living;
+    link = linkcreate(p9c->atomspace, InheritanceLink, outgoing, 2);
+    atomsetweight(link, key, 0.95);
     
-    print("Created: %s\\n", cogatomstr(link));
+    n = tlnforward(p9c->tln, 0);
+    print("Derived %d links; cat -> living: %g\\n", n,
+        tlnquery(p9c->tln, InheritanceLink, cat, living));
     
     plan9cogfree(p9c);
     exits(nil);
@@ -159,8 +263,8 @@ Main header
 .B /sys/include/plan9cog/atomspace.h
 AtomSpace API
 .TP
-.B /sys/include/plan9cog/pln.h
-PLN API
+.B /sys/include/plan9cog/tensorlogic.h
+Tensor and TLN API
 .TP
 .B /sys/include/plan9cog/cogvm.h
 Cognitive VM
@@ -168,8 +272,8 @@ Cognitive VM
 .B /sys/src/libatomspace
 AtomSpace library source
 .TP
-.B /sys/src/libpln
-PLN library source
+.B /sys/src/libtensorlogic
+Tensor logic and TLN library source
 .TP
 .B /sys/src/libplan9cog
 Plan9Cog library source
@@ -182,7 +286,7 @@ Plan9Cog library source
 .br
 OpenCog documentation at https://opencog.org
 .br
-"Probabilistic Logic Networks" by Ben Goertzel et al.
+Tensor Logic at https://tensor-logic.org
 .SH DIAGNOSTICS
 Functions return
 .B nil

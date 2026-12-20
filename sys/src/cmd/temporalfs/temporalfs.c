@@ -84,7 +84,35 @@ static TemporalSpace	*ts;
 static AtomSpace	*as;
 
 /*
- * Format an atom list into buf (at most size bytes).
+ * Format a value list as " key=(v1 v2 ...)" items into buf
+ * (at most size bytes).  A key is shown by name, or as #id.
+ * Returns number of bytes written.
+ */
+static int
+fmtvalues(char *buf, int size, AtomValue *list)
+{
+	char *s, *e;
+	int i;
+
+	s = buf;
+	e = buf + size;
+	for(; list != nil; list = list->next){
+		if(list->key == nil || list->val == nil)
+			continue;
+		if(list->key->name != nil)
+			s = seprint(s, e, " %s=(", list->key->name);
+		else
+			s = seprint(s, e, " #%ld=(", list->key->id);
+		for(i = 0; i < list->val->n; i++)
+			s = seprint(s, e, i > 0 ? " %g" : "%g", list->val->v[i]);
+		s = seprint(s, e, ")");
+	}
+	return (int)(s - buf);
+}
+
+/*
+ * Format an atom list into buf (at most size bytes),
+ * one "id type name [key=(values) ...]" line per atom.
  * Returns number of bytes written.
  */
 static int
@@ -97,18 +125,21 @@ fmtatoms(char *buf, int size, Atom **atoms, int natoms)
 	n = size;
 	for(i = 0; i < natoms && n > 1; i++){
 		Atom *a = atoms[i];
-		TruthValue tv;
 		int w;
 
 		if(a == nil)
 			continue;
-		tv = atomgettruth(a);
-		w = snprint(s, n, "%ld %d %s %.3f %.3f\n",
+		w = snprint(s, n, "%ld %d %s",
 			a->id, a->type,
-			a->name ? a->name : "",
-			tv.strength, tv.confidence);
+			a->name ? a->name : "");
 		if(w < 0)
 			break;
+		s += w;
+		n -= w;
+		w = fmtvalues(s, n, a->values);
+		s += w;
+		n -= w;
+		w = snprint(s, n, "\n");
 		s += w;
 		n -= w;
 	}
@@ -282,14 +313,15 @@ readhistory(Req *r, ulong atomid)
 	s = buf;
 
 	s += snprint(s, size - (s - buf), "# atom %ld history\n", atomid);
-	s += snprint(s, size - (s - buf), "# tstart tend strength confidence\n");
+	s += snprint(s, size - (s - buf), "# tstart tend [key=(values) ...]\n");
 
 	for(i = 0; i < nhist; i++){
 		TemporalAtom *ta = hist[i];
-		s += snprint(s, size - (s - buf), "%s %s %.3f %.3f\n",
+		s += snprint(s, size - (s - buf), "%s %s",
 			temporalstr(ta->tstart),
-			ta->tend ? temporalstr(ta->tend) : "current",
-			ta->tvat.strength, ta->tvat.confidence);
+			ta->tend ? temporalstr(ta->tend) : "current");
+		s += fmtvalues(s, size - (s - buf), ta->valuesat);
+		s += snprint(s, size - (s - buf), "\n");
 	}
 	free(hist);
 

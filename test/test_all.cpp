@@ -32,8 +32,7 @@ static void test_atomspace_create() {
 static void test_atomspace_add_node() {
     TEST(atomspace_add_node);
     cog::AtomSpace as;
-    cog::Handle h = as.add_node(cog::AtomType::CONCEPT_NODE, "cat",
-                                cog::TruthValue(0.9f, 0.8f));
+    cog::Handle h = as.add_node(cog::AtomType::CONCEPT_NODE, "cat");
     assert(h != cog::UNDEFINED_HANDLE);
     assert(as.size() == 1);
     const cog::Atom* a = as.get_atom(h);
@@ -49,8 +48,7 @@ static void test_atomspace_add_link() {
     cog::Handle h1 = as.add_node(cog::AtomType::CONCEPT_NODE, "cat");
     cog::Handle h2 = as.add_node(cog::AtomType::CONCEPT_NODE, "animal");
     cog::Handle link = as.add_link(cog::AtomType::INHERITANCE_LINK,
-                                   {h1, h2},
-                                   cog::TruthValue(0.95f, 0.9f));
+                                   {h1, h2});
     assert(link != cog::UNDEFINED_HANDLE);
     assert(as.size() == 3);
     const cog::Atom* a = as.get_atom(link);
@@ -84,13 +82,25 @@ static void test_atomspace_get_by_type() {
     PASS();
 }
 
-static void test_truthvalue() {
-    TEST(truthvalue);
-    cog::TruthValue tv(0.8f, 0.9f);
-    assert(tv.strength > 0.79f && tv.strength < 0.81f);
-    assert(tv.confidence > 0.89f && tv.confidence < 0.91f);
-    std::string s = tv.to_string();
-    assert(s.find("stv") != std::string::npos);
+static void test_values() {
+    TEST(values);
+    cog::AtomSpace as;
+    cog::Handle a = as.add_node(cog::AtomType::CONCEPT_NODE, "cat");
+    cog::Handle key = as.add_node(cog::AtomType::PREDICATE_NODE, "weight");
+    assert(as.get_value(a, key) == nullptr);
+    assert(as.set_value(a, key, cog::FloatValue{0.8, 0.9}));
+    const cog::FloatValue* v = as.get_value(a, key);
+    assert(v != nullptr && v->size() == 2);
+    assert((*v)[0] > 0.79 && (*v)[0] < 0.81);
+    assert((*v)[1] > 0.89 && (*v)[1] < 0.91);
+    std::string s = cog::float_value_to_string(*v);
+    assert(s.find("FloatValue") != std::string::npos);
+    assert(!as.set_value(a, 9999, cog::FloatValue{1.0}));
+    assert(as.remove_value(a, key));
+    assert(as.get_value(a, key) == nullptr);
+    as.set_value(a, key, cog::FloatValue{1.0});
+    as.remove_atom(key);
+    assert(as.get_atom(a)->values.empty());
     PASS();
 }
 
@@ -108,8 +118,7 @@ static void test_attention_value() {
 static void test_cogfs_sync() {
     TEST(cogfs_sync);
     cog::AtomSpace as;
-    as.add_node(cog::AtomType::CONCEPT_NODE, "hello",
-                cog::TruthValue(1.0f, 0.9f));
+    as.add_node(cog::AtomType::CONCEPT_NODE, "hello");
     cog::plan9::CogFS fs(as);
     fs.sync();
     auto entries = fs.ls({});
@@ -120,8 +129,7 @@ static void test_cogfs_sync() {
 static void test_cogfs_read() {
     TEST(cogfs_read);
     cog::AtomSpace as;
-    cog::Handle h = as.add_node(cog::AtomType::CONCEPT_NODE, "world",
-                                cog::TruthValue(0.7f, 0.5f));
+    cog::Handle h = as.add_node(cog::AtomType::CONCEPT_NODE, "world");
     cog::plan9::CogFS fs(as);
     fs.sync();
     std::string content = fs.read({"nodes", std::to_string(h)});
@@ -184,7 +192,7 @@ int main() {
     test_atomspace_add_link();
     test_atomspace_remove();
     test_atomspace_get_by_type();
-    test_truthvalue();
+    test_values();
     test_attention_value();
 
     std::cout << "\n[plan9]" << std::endl;

@@ -11,13 +11,16 @@
  *	ctl	write: clear
  *	atoms	read: the space as text; write: atoms to add
  *	query	write a pattern, read its solutions
- *	pln	write: forward [n], revise atom; read what changed
+ *	tln	write: forward [n]; read the rules
  *	ecan	write: stimulate atom n, spread, rent, focus [n]; read the focus
  *	stats	counts
  *
  * A request and its reply use one open file: write the request,
  * then read from offset 0.
  */
+
+/* libthread's default main stack is 8K on Plan 9; runscript alone needs more */
+int mainstacksize = 64*1024;
 
 static Space *space;
 static QLock spacelk;

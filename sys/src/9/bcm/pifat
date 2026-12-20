@@ -33,6 +33,10 @@ ip
 	ipmux
 
 misc
+	cogatom
+	cogmem
+	cogproc
+	syscog
 	uartmini
 	sdmmc	emmc
 	dma

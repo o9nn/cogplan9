@@ -14,8 +14,8 @@
  * This module provides:
  * - Tensor data structures for kernel-level reasoning
  * - Einstein summation operations
- * - Tensor-based truth value computation
- * - Integration with AtomSpace and PLN
+ * - Tensor-based link weight computation
+ * - Integration with AtomSpace and TLN
  */
 
 #include	"u.h"
@@ -24,6 +24,10 @@
 #include	"dat.h"
 #include	"fns.h"
 #include	"../port/error.h"
+
+/* from libc.a, which the kernel links; ../port/lib.h does not declare them */
+extern	double	sqrt(double);
+extern	double	exp(double);
 
 /* Tensor dimensions and limits */
 enum
@@ -41,11 +45,9 @@ enum
 	TensorFloat64,		/* 64-bit floating point */
 	TensorInt32,		/* 32-bit integer */
 	TensorBool,		/* Boolean */
-	TensorTruthValue,	/* PLN truth value (strength, confidence) */
 };
 
-/* Tensor structure */
-typedef struct Tensor Tensor;
+/* Tensor structure (typedefs for Tensor, TensorEq, EmbedSpace are in portdat.h) */
 struct Tensor
 {
 	ulong	id;			/* Unique tensor ID */
@@ -53,24 +55,14 @@ struct Tensor
 	int	ndims;			/* Number of dimensions */
 	int	dims[TENSOR_MAX_DIMS];	/* Dimension sizes */
 	int	strides[TENSOR_MAX_DIMS]; /* Strides for indexing */
-	ulong	nelem;			/* Total elements */
+	ulong	nelems;			/* Total elements */
 	void	*data;			/* Tensor data */
 	int	refcount;		/* Reference count */
 	Tensor	*next;			/* Free list link */
 	Lock;				/* Tensor lock */
 };
 
-/* Truth value tensor (for PLN integration) */
-typedef struct TVTensor TVTensor;
-struct TVTensor
-{
-	float	*strength;	/* Strength values */
-	float	*confidence;	/* Confidence values */
-	int	n;		/* Number of elements */
-};
-
 /* Tensor equation for logical inference */
-typedef struct TensorEq TensorEq;
 struct TensorEq
 {
 	Tensor	*inputs[8];	/* Input tensors */
@@ -81,7 +73,6 @@ struct TensorEq
 };
 
 /* Embedding space for neural-symbolic reasoning */
-typedef struct EmbedSpace EmbedSpace;
 struct EmbedSpace
 {
 	int	dim;		/* Embedding dimension */
@@ -160,7 +151,7 @@ tensoralloc(int type, int ndims, int *dims)
 {
 	Tensor *t;
 	int i;
-	ulong nelem, elemsize;
+	ulong nelems, elemsize;
 
 	if(ndims > TENSOR_MAX_DIMS)
 		return nil;
@@ -176,14 +167,14 @@ tensoralloc(int type, int ndims, int *dims)
 	qunlock(&tensorsys);
 
 	/* Calculate total elements and strides */
-	nelem = 1;
+	nelems = 1;
 	for(i = ndims - 1; i >= 0; i--){
 		t->dims[i] = dims[i];
-		t->strides[i] = nelem;
-		nelem *= dims[i];
+		t->strides[i] = nelems;
+		nelems *= dims[i];
 	}
 
-	if(nelem > TENSOR_MAX_SIZE){
+	if(nelems > TENSOR_MAX_SIZE){
 		tensorfree(t);
 		return nil;
 	}
@@ -202,24 +193,21 @@ tensoralloc(int type, int ndims, int *dims)
 	case TensorBool:
 		elemsize = sizeof(char);
 		break;
-	case TensorTruthValue:
-		elemsize = 2 * sizeof(float);
-		break;
 	default:
 		elemsize = sizeof(float);
 	}
 
-	t->data = malloc(nelem * elemsize);
+	t->data = malloc(nelems * elemsize);
 	if(t->data == nil){
 		tensorfree(t);
 		return nil;
 	}
-	memset(t->data, 0, nelem * elemsize);
+	memset(t->data, 0, nelems * elemsize);
 
 	t->id = tensorsys.nextid++;
 	t->type = type;
 	t->ndims = ndims;
-	t->nelem = nelem;
+	t->nelems = nelems;
 	t->refcount = 1;
 	t->next = nil;
 
@@ -418,11 +406,11 @@ tensoreinsum(char *notation, Tensor **inputs, int ninputs)
 }
 
 /*
- * Tensor-based truth value computation
- * Combines neural embedding similarity with logical truth
+ * Tensor-based link weight computation
+ * The cosine similarity of two embeddings, mapped to one weight in [0, 1]
  */
 float
-tensortv(Tensor *a, Tensor *b)
+tensorweight(Tensor *a, Tensor *b)
 {
 	float dot, norma, normb, sim;
 	int i;
@@ -453,7 +441,7 @@ tensortv(Tensor *a, Tensor *b)
 
 	sim = dot / (sqrt(norma) * sqrt(normb));
 
-	/* Map similarity to truth value [0, 1] */
+	/* Map similarity to a weight in [0, 1] */
 	return (sim + 1.0) / 2.0;
 }
 
@@ -502,7 +490,7 @@ tensorimply(Tensor *a, Tensor *b)
 	inputs[0] = a;
 	inputs[1] = b;
 
-	/* Use dot product as implication strength */
+	/* Use dot product as implication weight */
 	return tensoreinsum("i,i->", inputs, 2);
 }
 
@@ -516,12 +504,12 @@ tensordeduction(Tensor *ab, Tensor *bc)
 	float sab, sbc, sac;
 	int idx[1];
 
-	/* Get truth values from tensors */
+	/* Get link weights from tensors */
 	idx[0] = 0;
 	sab = tensorget(ab, idx);
 	sbc = tensorget(bc, idx);
 
-	/* PLN deduction formula in tensor form */
+	/* One term of the join AC[x,z] = sum_y AB[x,y] * BC[y,z] */
 	sac = sab * sbc;
 
 	return sac;
@@ -533,9 +521,8 @@ tensordeduction(Tensor *ab, Tensor *bc)
 void
 tensorsoftmax(Tensor *t)
 {
-	float max, sum, val;
+	float max, sum;
 	int i;
-	int idx[1];
 	float *fp;
 
 	if(t->ndims != 1)
@@ -571,7 +558,7 @@ tensorsoftmax(Tensor *t)
 Tensor*
 tensorattention(Tensor *query, Tensor *key, Tensor *value)
 {
-	Tensor *scores, *weights, *out;
+	Tensor *scores, *out;
 	Tensor *inputs[2];
 	int dims[1];
 	float scale;
@@ -616,40 +603,26 @@ tensorattention(Tensor *query, Tensor *key, Tensor *value)
 }
 
 /*
- * Export tensor to AtomSpace as TruthValue
+ * Export tensor to AtomSpace as a link weight:
+ * the tensor's first element, clamped to [0, 1]
  */
-void
-tensor2tv(Tensor *t, float *strength, float *confidence)
+float
+tensor2weight(Tensor *t)
 {
-	float s, c;
+	float w;
 	int idx[1];
 
-	if(t == nil || t->nelem < 1){
-		*strength = 0.0;
-		*confidence = 0.0;
-		return;
-	}
+	if(t == nil || t->nelems < 1)
+		return 0.0;
 
-	if(t->type == TensorTruthValue && t->nelem >= 1){
-		float *fp = (float*)t->data;
-		*strength = fp[0];
-		*confidence = fp[1];
-		return;
-	}
-
-	/* Convert single value to truth value */
 	idx[0] = 0;
-	s = tensorget(t, idx);
+	w = tensorget(t, idx);
 
 	/* Clamp to [0, 1] */
-	if(s < 0.0) s = 0.0;
-	if(s > 1.0) s = 1.0;
+	if(w < 0.0) w = 0.0;
+	if(w > 1.0) w = 1.0;
 
-	/* Confidence based on tensor certainty */
-	c = 0.9;  /* High confidence for computed values */
-
-	*strength = s;
-	*confidence = c;
+	return w;
 }
 
 /*

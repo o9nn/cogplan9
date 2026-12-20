@@ -25,6 +25,10 @@ link
 	ethermedium
 
 misc
+	cogatom
+	cogmem
+	cogproc
+	syscog
 	uarti8250
 # emulated fp
 	fpi

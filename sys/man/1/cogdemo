@@ -6,7 +6,7 @@ cogdemo \- Plan9Cog demonstration program
 [
 .B -a
 ] [
-.B -p
+.B -t
 ] [
 .B -e
 ] [
@@ -16,18 +16,19 @@ cogdemo \- Plan9Cog demonstration program
 .I Cogdemo
 is a demonstration program that showcases the capabilities of Plan9Cog,
 the AGI-enabled Plan 9 operating system. It demonstrates AtomSpace operations,
-PLN inference, ECAN attention allocation, and system information.
+TLN inference, ECAN attention allocation, and system information.
 .PP
 With no options, all demonstrations are run in sequence. Options select
 specific demonstrations:
 .TP
 .B -a
-Run the AtomSpace demonstration showing node and link creation, truth values,
+Run the AtomSpace demonstration showing node and link creation, link weights,
 and basic knowledge representation.
 .TP
-.B -p
-Run the PLN (Probabilistic Logic Networks) demonstration showing deduction,
-induction, abduction, revision, and boolean operations with uncertain reasoning.
+.B -t
+Run the TLN (Tensor Logic Networks) demonstration: a chain of weighted
+implication links, and the links that forward chaining derives from it by
+the transitivity rule.
 .TP
 .B -e
 Run the ECAN (Economic Attention Network) demonstration showing attention
@@ -49,10 +50,10 @@ Run only the AtomSpace demo:
 cogdemo -a
 .EE
 .PP
-Run PLN and ECAN demos:
+Run TLN and ECAN demos:
 .IP
 .EX
-cogdemo -p -e
+cogdemo -t -e
 .EE
 .SH FILES
 .TF /sys/include/plan9cog.h

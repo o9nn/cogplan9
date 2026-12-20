@@ -29,7 +29,7 @@ cogplan9/
 │   │   │   ├── cogproc.c     # Cognitive process extensions
 │   │   │   └── cogmem.c      # Cognitive memory management
 │   │   ├── libatomspace/     # Hypergraph knowledge library
-│   │   ├── libpln/           # Probabilistic Logic Networks
+│   │   ├── libtensorlogic/   # Tensor Logic Networks (TLN)
 │   │   ├── libplan9cog/      # System integration library
 │   │   └── cmd/
 │   │       ├── cogctl/       # Cognitive control CLI
@@ -51,7 +51,7 @@ cogplan9/
 cd sys/src/libatomspace && mk install
 
 # Build all libraries
-for lib in libatomspace libpln libplan9cog; do
+for lib in libatomspace libtensorlogic libplan9cog; do
   cd sys/src/$lib && mk install && cd ..
 done
 
@@ -73,7 +73,7 @@ done
 - `COGcreate` - Create atom in kernel
 - `COGlink` - Link atoms together
 - `COGquery` - Query AtomSpace
-- `COGinfer` - Perform PLN inference
+- `COGinfer` - Perform TLN inference
 - `COGfocus` - Update attention
 - `COGspread` - Spread activation
 - `COGpattern` - Pattern matching
@@ -86,7 +86,7 @@ done
 #Σ/                  # Cognitive device (Σ = sigma)
 ├── clone            # Allocate cognitive context
 ├── atomspace        # Kernel AtomSpace operations
-├── pln              # PLN inference engine
+├── tln              # TLN inference engine
 ├── ecan             # Attention allocation
 ├── cogvm            # Cognitive VM state
 ├── stats            # System statistics
@@ -133,19 +133,22 @@ struct Atom {
     char *name;         // Name (for nodes)
     Atom **outgoing;    // Outgoing atoms (for links)
     int noutgoing;      // Number of outgoing atoms
-    TruthValue tv;      // Probabilistic truth value
+    AtomValue *values;  // Key -> Value table
     AttentionValue av;  // Attention allocation
 };
 ```
 
-### TruthValue (Probabilistic Truth)
+### Value (Vector of Floats)
 ```c
-struct TruthValue {
-    float strength;     // Probability [0.0-1.0]
-    float confidence;   // Confidence [0.0-1.0]
-    ulong count;        // Evidence count
+struct Value {
+    int n;              // Number of floats
+    double *v;          // The floats
 };
 ```
+
+Each atom carries a table of key atom -> Value (`atomsetvalue`, `atomgetvalue`).
+A link's TLN weight is a one-float Value under the key `tlnweightkey(as)`
+(`atomweight`, `atomsetweight`); a link without it weighs 1.
 
 ### AttentionValue (ECAN)
 ```c
@@ -184,7 +187,7 @@ struct AttentionValue {
   - cogtensor.c: Tensor data structures for kernel-level reasoning
   - cogtensor.c: Einstein summation (tensoreinsum) operations
   - cogtensor.c: Symbol embedding (tensorembed) for neural-symbolic AI
-  - cogtensor.c: Tensor-based truth value computation (tensortv)
+  - cogtensor.c: Tensor-based link weight computation (tensorweight)
   - cogtensor.c: Attention mechanism (tensorattention)
   - Based on tensor-logic.org: unifying deep learning with symbolic AI
 - **Unit Tests** (COMPLETE)
@@ -194,21 +197,21 @@ struct AttentionValue {
 ### Next Phase: System Calls & Validation
 
 - **Phase 2D: System Calls** (COMPLETE)
-  - sys.h: Added COGTHINK=90, COGWAIT=91, COGINFER=92, COGFOCUS=93, COGSPREAD=94 syscall numbers
-  - cogvm.c: Implemented syscoginfer, syscogfocus, syscogspread kernel helpers
-  - sysproc.c: Added sys_cogthink, sys_cogwait, sys_coginfer, sys_cogfocus, sys_cogspread handlers
-  - systab.h: Registered all 5 cognitive syscalls in dispatch table and name table
-  - test-cognitive-build.sh: Build validation script (76 tests, all passing)
-- **Phase 2D: System Calls** (COMPLETE)
-  - syscog.c: Cognitive system call implementations
-  - systab.h: Registered COGTHINK, COGWAIT, COGINFER, COGFOCUS, COGSPREAD
-  - sys.h: Added cognitive syscall numbers (90-94)
-  - portfns.h: Updated syscall function declarations
+  - syscog.c: the cognitive syscalls, each `long syscogX(ulong*)` like the other Plan 9 syscalls
+  - systab.h: COGTHINK, COGWAIT, COGINFER, COGFOCUS, COGSPREAD, each registered once
+  - sys.h (libc/9syscall): the syscall numbers 90-94
+  - portfns.h: the syscall declarations
+- **Kernel AtomSpace** (COMPLETE)
+  - cogatom.c: the one kernel AtomSpace (CogAtom/CogAtomSpace of portdat.h), TLN deduction and ECAN
+  - pc/pc and the other pc confs: `cog` dev line with cogatom, cogmem, cogproc, cogtensor, cogvm and syscog
+  - pc/pccog: a test kernel configuration with the cognitive subsystem; every other kernel configuration that builds proc.c also lists cogatom, cogmem, cogproc and syscog
+  - Built with the real Plan 9 toolchain (8c/8a/8l from Inferno's utils) and booted in QEMU by `tests/kernel-qemu/build-and-boot.sh`: the kernel prints "cognitive kernel initialized", and with SELFTEST=1 runs cogtest.c at boot (108 tests pass). All 22 kernel configurations (386, arm, power, mips) link with their real compilers by `tests/kernel-qemu/link-all.sh`, with bootdir cut to the boot program
 
 ### Next Phase: Full Validation
 
 #### Phase 2E: Full Validation (Priority: High)
-- Kernel boot testing
+- Kernel boot testing: pccog boots in QEMU into Plan 9 user space with a root file system (tests/kernel-qemu/root-boot.sh): init and rc run from the root, the kernel TLN deduction works through #Σ, and the native cogsrv passes its conformance script and serves /n/cog over 9P
+- Network: pccog has an RTL8139 and the IP stack; root-boot.sh configures 10.0.2.15 on QEMU's user network and mounts cogfsd (../cogfsd, classic 9P2000) from the host with `srv -n`, writes an atom, and the host reads it back
 - Performance benchmarking
 - Integration testing
 
@@ -288,9 +291,9 @@ export PATH=$PLAN9/bin:$PATH
 2. Add creation logic in `sys/src/libatomspace/atomspace.c`
 3. Update `devcog.c` if kernel-level handling needed
 
-### Adding a new PLN inference rule
-1. Add rule definition in `sys/src/libpln/pln.c`
-2. Register in URE (Unified Rule Engine) in `sys/src/libpln/ure.c`
+### Adding a new TLN inference rule
+1. A rule is the tensor equation `Head[x,z] = f(sum_y Body0[x,y] * Body1[y,z])` over three link types
+2. Register it with `tlnaddrule(tln, name, head, body0, body1, nonlin)`; built-in rules are installed by `tlninit` in `sys/src/libtensorlogic/tln.c`
 3. Update documentation in `COGNITIVE_SYSCALL_API.md`
 
 ### Adding a new Cognitive VM instruction
@@ -327,4 +330,4 @@ Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
 
 ## License
 
-Plan 9 Foundation License (see LICENSE file)
+Plan 9 Foundation License (see LICENSE file), except `sys/src/cmd/cogfs/`, which is AGPL-3.0-or-later, copyright OpenCog Foundation (see LICENSE.agpl)
