@@ -77,10 +77,15 @@ cpuidprint(void)
 	print("cpu%d: %dMHz ARM1176JZF-S\n", m->machno, m->cpumhz);
 }
 
+/*
+ * *nowdog= in plan9.ini leaves the watchdog off: QEMU's raspi machines
+ * do not count it down but reset at once when it is fed
+ */
 void
 archbcmlink(void)
 {
-	addclock0link(wdogfeed, HZ);
+	if(getconf("*nowdog") == nil)
+		addclock0link(wdogfeed, HZ);
 }
 
 int

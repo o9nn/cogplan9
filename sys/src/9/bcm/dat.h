@@ -145,6 +145,8 @@ struct PMMU
 {
 	Page*	mmul2;
 	Page*	mmul2cache;	/* free mmu pages */
+	FPsave	kfp;		/* emulated fp registers for kernel code */
+	int	kfpready;
 };
 
 #include "../port/portdat.h"

@@ -419,6 +419,9 @@ trap(Ureg *ureg)
 				}
 			}
 		}else{
+			/* floating point in the kernel */
+			if((ureg->pc & 3) == 0 && kfpiarm(ureg) > 0)
+				break;
 			if (ureg->pc & 3) {
 				iprint("rounding fault pc %#lux down to word\n",
 					ureg->pc);

@@ -106,7 +106,7 @@ clockinit(void)
 	tend = tstart + 10000;
 	do{
 		t1 = lcycles();
-	}while(tn->clo != tend);
+	}while((int)(tn->clo - tend) < 0);	/* not !=: a slow cpu can step over tend */
 	t1 -= t0;
 	m->cpuhz = 100 * t1;
 	m->cpumhz = (m->cpuhz + Mhz/2 - 1) / Mhz;

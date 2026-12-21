@@ -1125,7 +1125,7 @@ struct CogProc
 	int	nregs;		/* Number of registers */
 	short	sti;		/* Process STI budget */
 	short	lti;		/* Process LTI budget */
-	ulong	cycles;		/* Cycles executed */
+	ulong	ncycles;		/* Cycles executed */
 	Lock;			/* VM lock */
 };
 

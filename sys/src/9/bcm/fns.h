@@ -79,6 +79,7 @@ extern void wdogoff(void);
  * floating point emulation
  */
 extern int fpiarm(Ureg*);
+extern int kfpiarm(Ureg*);
 extern int fpudevprocio(Proc*, void*, long, uintptr, int);
 extern void fpuinit(void);
 extern void fpunoted(void);

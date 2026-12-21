@@ -261,6 +261,19 @@ main(void)
 
 	procinit0();
 	initseg();
+
+	/*
+	 * Cognitive kernel initialization, as on the pc
+	 */
+	cogmeminit();		/* Cognitive memory management */
+	cogprocinit();		/* Cognitive process extensions */
+	cogvminit();		/* Cognitive Virtual Machine */
+	cogatomspaceinit();	/* Kernel AtomSpace */
+	cogtlninit();		/* TLN inference engine */
+	cogecaninit();		/* ECAN attention allocation */
+	cogtensorinit();	/* Tensor logic subsystem */
+	print("cognitive kernel initialized\n");
+
 	links();
 	chandevreset();			/* most devices are discovered here */
 	pageinit();
@@ -313,6 +326,7 @@ init0(void)
 		poperror();
 	}
 	kproc("alarm", alarmkproc, 0);
+	kproc("cogdecay", cogdecayproc, 0);	/* Cognitive attention decay */
 	touser(sp);
 	assert(0);			/* shouldn't have returned */
 }

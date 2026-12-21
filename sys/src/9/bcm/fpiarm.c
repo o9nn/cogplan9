@@ -504,3 +504,61 @@ fpiarm(Ureg *ur)
 		print("\n");
 	return n;
 }
+
+/*
+ * floating point in the kernel.  The cognitive kernel keeps its weights,
+ * attention and tensors in doubles, which 5c compiles to FPA instructions
+ * just as it does for user programs.  These are interpreted here with a
+ * register file of the kernel's own in each process, so kernel code never
+ * touches a process's emulated user registers, and a process switched in
+ * the middle of a computation keeps its kernel registers.  Before the
+ * first process exists, a file of its own serves the booting kernel.
+ * The registers are scratch, written before they are read, so a process
+ * slot's file is set up once and not cleared when the slot is reused.
+ * A trap from kernel mode saves r13 after pushing type, psr and pc (see
+ * _vswitch in lexception.s), so while the instructions are interpreted
+ * r13 is given the interrupted code's own stack pointer, the address
+ * just past the Ureg, for its loads and stores of locals.
+ * Returns the number of instructions interpreted.
+ */
+static FPsave bootkfp;
+static int bootkfpready;
+
+int
+kfpiarm(Ureg *ur)
+{
+	ulong op, o, cp;
+	FPsave *kfp;
+	int n, *ready;
+	ulong r13;
+
+	if(up != nil){
+		kfp = &up->kfp;
+		ready = &up->kfpready;
+	}else{
+		kfp = &bootkfp;
+		ready = &bootkfpready;
+	}
+	if(!*ready){
+		assert(sizeof(Internal) <= sizeof(kfp->regs[0]));
+		kfp->control = 0;
+		kfp->status = (0x01<<28)|(1<<12); /* sw emulation, alt. C flag */
+		for(n = 0; n < 8; n++)
+			FR(kfp, n) = fpconst[0];
+		*ready = 1;
+	}
+	r13 = ur->r13;
+	ur->r13 = (ulong)ur + sizeof(Ureg);
+	for(n=0; ;n++){
+		op = *(ulong*)(ur->pc);
+		o = (op>>24) & 0xF;
+		cp = (op>>8) & 0xF;
+		if(!ISFPAOP(cp, o))
+			break;
+		if(condok(ur->psr, op>>28))
+			fpemu(ur->pc, op, ur, kfp);
+		ur->pc += 4;		/* pretend cpu executed the instr */
+	}
+	ur->r13 = r13;
+	return n;
+}

@@ -43,7 +43,7 @@ typedef struct CogVMState CogVMState;
 struct CogVMState
 {
 	int	running;	/* VM running flag */
-	ulong	cycles;		/* Cognitive cycles executed */
+	ulong	ncycles;		/* Cognitive cycles executed */
 	ulong	allocations;	/* Attention allocations */
 	Lock;
 };
@@ -121,7 +121,7 @@ static void
 cogvmcycle(void)
 {
 	lock(&cogkernel.vmstate);
-	cogkernel.vmstate.cycles++;
+	cogkernel.vmstate.ncycles++;
 	unlock(&cogkernel.vmstate);
 }
 
@@ -130,7 +130,7 @@ coginit(void)
 {
 	cogatomspaceinit();	/* no-op if main already did it */
 	cogkernel.vmstate.running = 1;
-	cogkernel.vmstate.cycles = 0;
+	cogkernel.vmstate.ncycles = 0;
 	cogkernel.vmstate.allocations = 0;
 	cogkernel.maxcontexts = 1024;
 	cogkernel.contexts = malloc(cogkernel.maxcontexts * sizeof(CogContext*));
@@ -231,7 +231,7 @@ cogread(Chan *c, void *va, long n, vlong off)
 			error(Ecogmem);
 		lock(&cogkernel.vmstate);
 		seprint(buf, buf+1024, "running: %d\ncycles: %lud\ninferences: %lud\nallocations: %lud\n",
-			cogkernel.vmstate.running, cogkernel.vmstate.cycles,
+			cogkernel.vmstate.running, cogkernel.vmstate.ncycles,
 			cogtlninferences(), cogkernel.vmstate.allocations);
 		unlock(&cogkernel.vmstate);
 		n = readstr(off, va, n, buf);
@@ -259,7 +259,7 @@ cogread(Chan *c, void *va, long n, vlong off)
 			"  Attention updates: %lud\n"
 			"Contexts: %d\n",
 			i, as->maxatoms, (i * sizeof(CogAtom)) / 1024,
-			cogkernel.vmstate.cycles, cogtlninferences(),
+			cogkernel.vmstate.ncycles, cogtlninferences(),
 			cogkernel.vmstate.allocations, cogkernel.ncontexts);
 		n = readstr(off, va, n, buf);
 		free(buf);
@@ -426,7 +426,7 @@ cogwrite(Chan *c, void *va, long n, vlong)
 			/* Free all atoms; also zeroes the inference count */
 			cogatomspacereset();
 			lock(&cogkernel.vmstate);
-			cogkernel.vmstate.cycles = 0;
+			cogkernel.vmstate.ncycles = 0;
 			cogkernel.vmstate.allocations = 0;
 			unlock(&cogkernel.vmstate);
 		}
