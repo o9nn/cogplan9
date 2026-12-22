@@ -100,7 +100,7 @@ cogproccreate(Proc *p)
 	}
 	cp->sti = 100;		/* Initial STI */
 	cp->lti = 50;		/* Initial LTI */
-	cp->cycles = 0;
+	cp->ncycles = 0;
 
 	cogvm.procs[cogvm.nprocs++] = cp;
 	unlock(&cogvm);
@@ -197,7 +197,7 @@ cogvmexec(CogProc *cp, CogInstr *instr)
 		break;
 
 	case COGhalt:
-		cp->cycles++;
+		cp->ncycles++;
 		cogvm.totalcycles++;
 		unlock(cp);
 		return 1;
@@ -207,7 +207,7 @@ cogvmexec(CogProc *cp, CogInstr *instr)
 		return -1;
 	}
 
-	cp->cycles++;
+	cp->ncycles++;
 	cogvm.totalcycles++;
 	unlock(cp);
 	return 0;
@@ -315,10 +315,10 @@ cogdecay(float rate)
 
 /* Get cognitive VM statistics */
 void
-cogvmstats(ulong *cycles, ulong *inferences, int *nprocs)
+cogvmstats(ulong *ncycles, ulong *inferences, int *nprocs)
 {
 	lock(&cogvm);
-	*cycles = cogvm.totalcycles;
+	*ncycles = cogvm.totalcycles;
 	*inferences = cogvm.totalinfer;
 	*nprocs = cogvm.nprocs;
 	unlock(&cogvm);
@@ -358,7 +358,7 @@ cogmerge(CogProc *cp1, CogProc *cp2)
 	/* Merge attention values */
 	cp1->sti += cp2->sti;
 	cp1->lti += cp2->lti;
-	cp1->cycles += cp2->cycles;
+	cp1->ncycles += cp2->ncycles;
 	
 	unlock(cp2);
 	unlock(cp1);

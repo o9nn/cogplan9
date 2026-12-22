@@ -1,5 +1,6 @@
 dev
 	root
+	cog		cogatom cogmem cogproc cogtensor cogvm syscog
 	cons
 	env
 	pipe
@@ -33,10 +34,6 @@ ip
 	ipmux
 
 misc
-	cogatom
-	cogmem
-	cogproc
-	syscog
 	uartmini
 	sdmmc	emmc
 	dma

@@ -211,6 +211,7 @@ struct AttentionValue {
 
 #### Phase 2E: Full Validation (Priority: High)
 - Kernel boot testing: pccog boots in QEMU into Plan 9 user space with a root file system (tests/kernel-qemu/root-boot.sh): init and rc run from the root, the kernel TLN deduction works through #Σ, and the native cogsrv passes its conformance script and serves /n/cog over 9P
+- Raspberry Pi: the Pi kernel (bcm/pi) starts the cognitive kernel and boots on QEMU's raspi1ap by tests/kernel-qemu/pi-boot.sh, where all 108 kernel cognitive tests pass with SELFTEST=1; kernel floating point on ARM is interpreted by kfpiarm (bcm/fpiarm.c)
 - Network: pccog has an RTL8139 and the IP stack; root-boot.sh configures 10.0.2.15 on QEMU's user network and mounts cogfsd (../cogfsd, classic 9P2000) from the host with `srv -n`, writes an atom, and the host reads it back
 - Performance benchmarking
 - Integration testing
