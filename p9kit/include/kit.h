@@ -53,6 +53,7 @@ enum {
 	Kfilly		= 1<<3,		/* stretches across a row */
 	Kpick		= 1<<4,		/* a box that shows only the child numbered by its value */
 	Kpopup		= 1<<5,		/* its children are shown in a popup, never inline */
+	Kwheel		= 1<<6,		/* takes the mouse wheel for the elements inside it */
 };
 
 struct Kattr {
@@ -134,6 +135,12 @@ struct Kit {
 	Rectangle anchor[Kmaxopen];	/* what a menu was placed against */
 	int side[Kmaxopen];		/* and how: below it, to its right, or at a point */
 	int nopen;
+
+	/* tooltips: tip= on any element */
+	Knode *tip;		/* the element with tip= under the pointer */
+	Knode *tipblock;	/* pressed: no tip for it until the pointer leaves */
+	vlong tipsince;		/* when the pointer reached it (nsec) */
+	int tipshown;
 };
 
 /* building a UI */
@@ -154,6 +161,8 @@ void	kitlayout(Kit*, Rectangle);
 void	kitdraw(Kit*, Image*);
 int	kitmouse(Kit*, Mouse);
 int	kitkey(Kit*, Rune);
+int	kittick(Kit*);			/* call a few times a second: 1 if a tooltip appeared */
+void	kscrollto(Kit*, Knode*);	/* scroll every scroll around it so it shows */
 
 /* elements */
 char*	kattr(Knode*, char *key);

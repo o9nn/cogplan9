@@ -131,6 +131,30 @@ paint(void)
 }
 
 static char *openid;	/* -o: a menu or dialog to show in the picture */
+static Point pointer = {-1, -1};	/* -p: where the pointer rests, with any tooltip showing */
+static int wheel;	/* -w: wheel notches there, + down, - up */
+
+/* put the pointer where -p says and turn the wheel as -w says */
+static void
+pose(Rectangle r)
+{
+	Mouse m;
+	int i;
+
+	if(pointer.x < 0)
+		return;
+	memset(&m, 0, sizeof m);
+	m.xy = pointer;
+	for(i=0; i<abs(wheel); i++){
+		m.buttons = wheel > 0 ? 16 : 8;
+		kitmouse(kit, m);
+		m.buttons = 0;
+		kitmouse(kit, m);
+		kitlayout(kit, r);
+	}
+	kitmouse(kit, m);
+	kit->tipshown = kit->tip != nil;
+}
 
 /* a menu opens under the first button that names it, else at the window's corner */
 static Knode*
@@ -173,6 +197,7 @@ writebit(int w, int h, char *path)
 	if(img == nil)
 		return -1;
 	kitlayout(kit, img->r);
+	pose(img->r);
 	if(openid != nil){	/* open it against the laid-out window */
 		kcloseall(kit);
 		showoverlay(openid);
@@ -341,7 +366,7 @@ timerproc(void *v)
 
 	c = v;
 	for(;;){
-		sleep(300);
+		sleep(100);
 		sendul(c, 0);
 	}
 }
@@ -349,7 +374,7 @@ timerproc(void *v)
 static void
 usage(void)
 {
-	fprint(2, "usage: kitview [-g] [-s picture.bit] [-o menu-or-dialog] [-t dark|light] layout.ui\n");
+	fprint(2, "usage: kitview [-g] [-s picture.bit] [-o menu-or-dialog] [-p x,y] [-w notches] [-t dark|light] layout.ui\n");
 	threadexitsall("usage");
 }
 
@@ -364,9 +389,10 @@ threadmain(int argc, char **argv)
 	Rune r;
 	Alt a[5];
 	char *p, *shot;
-	int gen, dirty;
+	int gen, dirty, ticks;
 
 	gen = 0;
+	ticks = 0;
 	shot = nil;
 	ARGBEGIN{
 	case 'g':
@@ -380,6 +406,15 @@ threadmain(int argc, char **argv)
 		break;
 	case 'o':
 		openid = EARGF(usage());
+		break;
+	case 'p':
+		p = EARGF(usage());
+		pointer.x = atoi(p);
+		p = strchr(p, ',');
+		pointer.y = p != nil ? atoi(p+1) : 0;
+		break;
+	case 'w':
+		wheel = atoi(EARGF(usage()));
 		break;
 	default:
 		usage();
@@ -479,7 +514,8 @@ threadmain(int argc, char **argv)
 			dirty = kitkey(kit, r);
 			break;
 		case 3:
-			if(changedondisk()){
+			dirty = kittick(kit);
+			if(++ticks % 3 == 0 && changedondisk()){
 				reload();
 				dirty = 1;
 			}

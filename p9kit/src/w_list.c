@@ -196,4 +196,4 @@ key(Kit *k, Knode *n, Rune r)
 	return 1;
 }
 
-Kclass klist = { "list", Kfocusable|Kfillx|Kfilly, init, measure, nil, drawlist, mouse, key };
+Kclass klist = { "list", Kfocusable|Kfillx|Kfilly|Kwheel, init, measure, nil, drawlist, mouse, key };

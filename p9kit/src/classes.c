@@ -11,12 +11,12 @@
 extern Kclass krow, kcol, kstack, kcard;
 extern Kclass klabel, kiconclass, kdivider, kspacer;
 extern Kclass kbutton, kfield, kcheck, kswitch, kslider, klist, ktabs;
-extern Kclass kmenu, kitem, kdialog;
+extern Kclass kmenu, kitem, kdialog, kscroll;
 
 Kclass *kbuiltin[] = {
 	&krow, &kcol, &kstack, &kcard,
 	&klabel, &kiconclass, &kdivider, &kspacer,
 	&kbutton, &kfield, &kcheck, &kswitch, &kslider, &klist, &ktabs,
-	&kmenu, &kitem, &kdialog,
+	&kmenu, &kitem, &kdialog, &kscroll,
 	nil,
 };

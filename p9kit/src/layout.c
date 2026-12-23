@@ -82,5 +82,6 @@ kitdraw(Kit *k, Image *dst)
 	draw(dst, k->root->r, k->theme->col[Cbg], nil, ZP);
 	kdrawnode(k, k->root, dst);
 	kpopupdraw(k, dst);
+	ktipdraw(k, dst);
 	replclipr(dst, 0, old);
 }
