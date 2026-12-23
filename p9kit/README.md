@@ -289,3 +289,14 @@ To bring kit changes into the repository:
 To send a change made inside `p9kit/` back to kit:
 
     git subtree push --prefix=p9kit kit main
+
+## License
+
+Copyright (C) 2026 by OpenCog Foundation. Everything in this folder is
+free software under the GNU Affero General Public License, version 3 or
+(at your option) any later version: `AGPL-3.0-or-later`. The text is in
+[LICENSE](LICENSE). It comes with no warranty.
+
+A program linked with `libkit.a` is a combined work, so when it is
+distributed, or used by others over a network, the whole program has to
+be offered under terms the AGPL allows, with its source.

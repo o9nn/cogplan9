@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Text editing shared by field and textarea: the selection, the
  * clipboard, clicks and the keys that mean the same in both.
  *

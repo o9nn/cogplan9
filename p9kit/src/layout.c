@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 /* layout: natural sizes bottom-up, then rows and columns hand out space top-down */
 #include <u.h>
 #include <libc.h>

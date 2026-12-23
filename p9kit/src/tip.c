@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Tooltips: tip='text' on any element, even a label or a disabled
  * button.  It shows after the pointer rests on the element for a
  * moment (kittick, which the main loop calls a few times a second),

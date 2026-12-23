@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 /* list: rows of text, tab-separated into columns by cols=230,0 */
 #include <u.h>
 #include <libc.h>

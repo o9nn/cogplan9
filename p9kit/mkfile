@@ -1,3 +1,5 @@
+# Copyright (C) 2026 by OpenCog Foundation
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Build with plan9port's mk:  mk, mk test, mk data, mk clean.
 # For Plan 9 proper use mkfile.plan9 (see README.md).
 CC=9c

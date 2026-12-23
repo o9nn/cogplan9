@@ -1,3 +1,5 @@
+# Copyright (C) 2026 by OpenCog Foundation
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # For Plan 9 proper (4th edition, 9front, cogplan9).  NOT YET RUN on a real system.
 # Copy src/ to /sys/src/libkit and include/kit.h to /sys/include/kit.h, then:
 #	mk -f mkfile.plan9 install

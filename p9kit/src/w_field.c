@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 /* field: one line of editable text; hint=, icon=, readonly=1 */
 #include <u.h>
 #include <libc.h>

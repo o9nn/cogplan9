@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Plan 9 proper (4th edition, 9front): there is no winsize global and no
  * drawresizewindow; a program resizes its own rio window by writing to
  * /dev/wctl.  NOT YET COMPILED OR RUN on a real system: build it with

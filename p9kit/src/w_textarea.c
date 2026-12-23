@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * textarea: many lines of editable text, wrapped to its width;
  * hint=, lines=, readonly=1.  text= takes \n for a new line, or
  * @file to start with a file's contents.

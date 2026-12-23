@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * scroll: a column whose contents may be taller than the space it is
  * given; the wheel, the bar on its right and Tab move through it.
  * Its natural height is small, so give it room with h= or grow=1.
