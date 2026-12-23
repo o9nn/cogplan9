@@ -27,14 +27,20 @@ khit(Kit *k, Knode *n, Point p)
 	return nil;
 }
 
+/* the pointer, for the elements under scope: the main element, or the dialog on top */
 int
-kitmouse(Kit *k, Mouse m)
+kbasemouse(Kit *k, Knode *scope, Mouse m)
 {
-	Knode *h, *p;
+	Knode *h, *p, *menu;
 	int changed;
 
+	if((m.buttons & 4) && !(k->buttons & 4) && (menu = kcontextat(k, m.xy)) != nil){
+		kmenuopenat(k, menu, Rpt(m.xy, m.xy), Spoint, nil);
+		k->buttons = m.buttons;
+		return 1;
+	}
 	changed = 0;
-	h = khit(k, k->root, m.xy);
+	h = khit(k, scope, m.xy);
 	if(h != k->hover){
 		if(k->hover != nil)
 			k->hover->class->mouse(k, k->hover, Mleave, &m);
@@ -65,6 +71,14 @@ kitmouse(Kit *k, Mouse m)
 	return changed;
 }
 
+int
+kitmouse(Kit *k, Mouse m)
+{
+	if(k->nopen > 0)
+		return kpopupmouse(k, &m);
+	return kbasemouse(k, k->root, m);
+}
+
 static void
 collect(Knode *n, Knode **v, int *nv, int max)
 {
@@ -81,12 +95,27 @@ collect(Knode *n, Knode **v, int *nv, int max)
 int
 kitkey(Kit *k, Rune r)
 {
-	Knode *v[256];
+	Knode *v[256], *scope, *top;
 	int i, nv;
 
+	scope = k->root;
+	if(k->nopen > 0){
+		top = k->open[k->nopen-1];
+		if(strcmp(top->class->name, "menu") == 0)
+			return kpopupkey(k, r);
+		/* a dialog keeps the keyboard to itself */
+		scope = top;
+		if(r == Kesc){
+			if(!kattrint(top, "persistent", 0))
+				kclosenode(k, top);
+			return 1;
+		}
+		if(r == '\n')
+			return kdialogenter(k, top);
+	}
 	if(r == '\t'){
 		nv = 0;
-		collect(k->root, v, &nv, nelem(v));
+		collect(scope, v, &nv, nelem(v));
 		if(nv == 0)
 			return 0;
 		for(i=0; i<nv; i++)

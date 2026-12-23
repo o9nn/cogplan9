@@ -1,0 +1,73 @@
+# Menus and dialogs.  kit view examples/menus.ui
+# Press File, Edit or View; right-click a message; choose Delete for the dialog.
+window 720 460 title='kit menus and dialogs'
+
+col gap=0
+	row pad=6,10 gap=2 bg=surface border=bottom
+		button id=file text=File variant=ghost menu=filemenu
+		button id=edit text=Edit variant=ghost menu=editmenu
+		button id=view text=View variant=ghost menu=viewmenu
+		spacer
+		button id=more icon=settings variant=ghost menu=moremenu
+	list id=inbox grow=1 context=msgmenu cols=150,0 items=@menus.txt
+	row pad=8,16 bg=surface border=top
+		label id=status text='Right-click a message for its menu' tone=muted
+
+menu id=filemenu
+	item id=new text='New message' icon=edit shortcut=^N
+	item id=open text='Open…' icon=folder shortcut=^O
+	menu text='Open recent'
+		item id=recent1 text=paper.tex
+		item id=recent2 text=notes.txt
+	divider
+	item id=archive text=Archive icon=archive
+	item id=delete text='Delete…' icon=trash variant=danger opens=confirm
+	divider
+	item id=quit text=Quit shortcut=Del
+
+menu id=editmenu
+	item id=undo text=Undo shortcut=^Z
+	item id=redo text=Redo disabled=1
+	divider
+	item id=find text='Find…' icon=search shortcut=^F
+
+menu id=viewmenu
+	label text=Show tone=muted
+	item id=preview text='Reading pane' check=1 value=1
+	item id=threads text='Group by thread' check=1
+	divider
+	item id=openabout text='About kit' opens=about
+
+menu id=moremenu
+	item id=openprefs text='Preferences…' icon=settings opens=prefs
+	item id=sync text='Sync now' icon=refresh
+
+menu id=msgmenu
+	item id=reply text=Reply icon=reply
+	item id=forward text=Forward icon=send
+	divider
+	item id=star text=Star icon=star
+	item id=mdelete text=Delete icon=trash variant=danger opens=confirm
+
+dialog id=confirm title='Delete this message?'
+	label text='It goes to Expunged, where it can be recovered.' tone=muted
+	row
+		spacer
+		button id=cancel text=Cancel close=1
+		button id=dodelete text=Delete variant=danger close=1 default=1
+
+dialog id=prefs title=Preferences w=420
+	label text='Signature' style=bold tone=muted
+	field id=signature hint='— sent from Plan 9'
+	switch id=notify text='Notify on new mail' on=1
+	check id=plain text='Write plain text only' on=1
+	row
+		spacer
+		button id=pcancel text=Cancel close=1
+		button id=psave text=Save variant=primary close=1 default=1
+
+dialog id=about title='About kit'
+	label text='A themed widget framework for Plan 9''s draw.'
+	row
+		spacer
+		button id=aok text=OK variant=primary close=1 default=1

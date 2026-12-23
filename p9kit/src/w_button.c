@@ -51,6 +51,8 @@ measure(Kit *k, Knode *n)
 		w = ktextwidth(k, Fbold, n->text) + 2*kspace(k, 4);
 		if(kattr(n, "icon") != nil)
 			w += Isize + kspace(k, 2) - kspace(k, 1);
+		if(kattr(n, "menu") != nil)
+			w += Isize;	/* the chevron that says it opens a menu */
 	}
 	n->want = Pt(w, k->theme->control);
 }
@@ -102,6 +104,11 @@ drawbutton(Kit *k, Knode *n, Image *dst)
 	w = ktextwidth(k, Fbold, n->text);
 	if(icon != nil)
 		w += Isize + kspace(k, 2);
+	if(kattr(n, "menu") != nil){
+		w += Isize;
+		x = in.min.x + (Dx(in) + w)/2 - Isize;
+		kicon(dst, Rect(x, in.min.y + (Dy(in)-Isize)/2, x+Isize, in.min.y + (Dy(in)-Isize)/2 + Isize), "chevron-down", fg);
+	}
 	x = in.min.x + (Dx(in) - w)/2;
 	if(icon != nil){
 		kicon(dst, Rect(x, in.min.y + (Dy(in)-Isize)/2, x+Isize, in.min.y + (Dy(in)-Isize)/2 + Isize), icon, fg);
@@ -113,6 +120,12 @@ drawbutton(Kit *k, Knode *n, Image *dst)
 static int
 mouse(Kit *k, Knode *n, int what, Mouse *m)
 {
+	if(kattr(n, "menu") != nil){
+		/* a menu button opens its menu as soon as it is pressed */
+		if(what == Mdown)
+			kmenubutton(k, n);
+		return what == Mdown;
+	}
 	if(what == Mup && ptinrect(m->xy, n->r))
 		kemit(k, n, Kclick);
 	return what == Mdrag;	/* so the pressed look follows the pointer on and off */
@@ -121,6 +134,12 @@ mouse(Kit *k, Knode *n, int what, Mouse *m)
 static int
 key(Kit *k, Knode *n, Rune r)
 {
+	if(kattr(n, "menu") != nil && (r == ' ' || r == '\n' || r == Kdown)){
+		kmenubutton(k, n);
+		if(k->nopen > 0)
+			kpopupkey(k, Kdown);	/* highlight the first row */
+		return 1;
+	}
 	if(r != ' ' && r != '\n')
 		return 0;
 	kemit(k, n, Kclick);

@@ -79,8 +79,21 @@ on_add(Kevent *e)
 	show(e->kit);
 }
 
+/* Remove only opens the confirmation (opens= in app.ui); Remove in the dialog does the work */
 void
 on_remove(Kevent *e)
+{
+	USED(e);
+}
+
+void
+on_keep(Kevent *e)
+{
+	USED(e);
+}
+
+void
+on_doremove(Kevent *e)
 {
 	Knode *list;
 	int i;
