@@ -165,6 +165,7 @@ freenode(Knode *n)
 	free(n->item);
 	free(n->id);
 	free(n->text);
+	free(n->wrap);
 	free(n);
 }
 
@@ -214,6 +215,7 @@ kitfree(Kit *k)
 	if(k == nil)
 		return;
 	freenode(k->root);
+	freenode(k->editmenu);
 	for(o=k->overlay; o!=nil; o=next){
 		next = o->next;
 		o->next = nil;
@@ -337,7 +339,8 @@ mknode(Kit *k, Kclass *c, char **tok, int n, int ln)
 	}
 	v = kattr(nd, "text");
 	nd->text = kstrdup(v != nil ? v : "");
-	nd->cursor = strlen(nd->text);
+	nd->cursor = nd->mark = strlen(nd->text);
+	nd->goal = -1;
 	nd->grow = kattrint(nd, "grow", 0);
 	nd->fixw = kattrint(nd, "w", 0);
 	nd->fixh = kattrint(nd, "h", 0);
@@ -675,11 +678,11 @@ kitaddlayout(Kit *k, char *layout)
 }
 
 static void
-fmtnode(Fmt *f, Knode *n, int depth, int standalone)
+fmtnode(Kit *k, Fmt *f, Knode *n, int depth, int standalone)
 {
 	Knode *c;
 	Fmt g;
-	char *s;
+	char *s, *e, *t;
 	int i, j;
 
 	for(i=0; i<depth; i++)
@@ -693,12 +696,20 @@ fmtnode(Fmt *f, Knode *n, int depth, int standalone)
 			s = fmtstrflush(&g);
 			fmtprint(f, " items=%q", s);
 			free(s);
+		}else if(standalone && kistextarea(n) && strcmp(n->attr[i].key, "text") == 0 && n->attr[i].val[0] == '@'
+		&& (s = ktextinitial(k, n)) != nil){
+			e = kescape(s);
+			t = smprint("%s%s", e[0] == '@' ? "\\" : "", e);	/* not a file name */
+			fmtprint(f, " text=%q", t);
+			free(t);
+			free(e);
+			free(s);
 		}else
 			fmtprint(f, " %s=%q", n->attr[i].key, n->attr[i].val);
 	}
 	fmtprint(f, "\n");
 	for(c=n->child; c!=nil; c=c->next)
-		fmtnode(f, c, depth+1, standalone);
+		fmtnode(k, f, c, depth+1, standalone);
 }
 
 /*
@@ -717,9 +728,9 @@ kitfmt(Kit *k, int standalone)
 	if(k->themesrc != nil && !(standalone && k->themepath != nil))
 		fmtprint(&f, " theme=%q", k->themesrc);
 	fmtprint(&f, "\n");
-	fmtnode(&f, k->root, 0, standalone);
+	fmtnode(k, &f, k->root, 0, standalone);
 	for(o=k->overlay; o!=nil; o=o->next)
-		fmtnode(&f, o, 0, standalone);
+		fmtnode(k, &f, o, 0, standalone);
 	return fmtstrflush(&f);
 }
 

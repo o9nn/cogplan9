@@ -100,6 +100,10 @@ struct Knode {
 	char *text;
 	int value;		/* on/off, slider 0-100, selected row or tab */
 	int scroll, cursor, hot;
+	int mark;		/* text: the other end of the selection; the same as cursor when there is none */
+	int goal;		/* textarea: the column Up and Down keep to, or -1 */
+	int ver;		/* counts changes to text */
+	struct Kwrap *wrap;	/* text broken into lines */
 	char **item;
 	int nitem;
 	Khandler *fn;
@@ -126,6 +130,7 @@ struct Kit {
 	int focusring;		/* focus came from the keyboard, so show it */
 	int buttons;
 	int relayout;
+	int again;		/* wrapped text changed height: lay out once more */
 
 	/* menus and dialogs: defined at the left margin after the main element */
 	Knode *overlay;		/* every menu and dialog, chained through next */
@@ -141,6 +146,16 @@ struct Kit {
 	Knode *tipblock;	/* pressed: no tip for it until the pointer leaves */
 	vlong tipsince;		/* when the pointer reached it (nsec) */
 	int tipshown;
+
+	/* text: selection and clipboard */
+	Knode *editmenu;	/* Cut, Copy, Paste on button 3; made when first needed */
+	Mouse mouse;		/* the last event, for scrolling while a selection is dragged outside */
+	int extend;		/* this press extends the selection (Shift, where the system reports it) */
+	int chorded;		/* this press cut or pasted with button 2 or 3 */
+	int nclick;		/* 2 a double click, 3 a triple */
+	Knode *clicknode;
+	ulong clickmsec;
+	Point clickxy;
 };
 
 /* building a UI */
@@ -161,7 +176,7 @@ void	kitlayout(Kit*, Rectangle);
 void	kitdraw(Kit*, Image*);
 int	kitmouse(Kit*, Mouse);
 int	kitkey(Kit*, Rune);
-int	kittick(Kit*);			/* call a few times a second: 1 if a tooltip appeared */
+int	kittick(Kit*);			/* call a few times a second: 1 if a redraw is needed */
 void	kscrollto(Kit*, Knode*);	/* scroll every scroll around it so it shows */
 
 /* elements */
@@ -173,6 +188,16 @@ void	kitemsclear(Knode*);
 void	kitemadd(Knode*, char*);
 void	kemit(Kit*, Knode*, int type);
 void	kfocus(Kit*, Knode*);
+
+/* text in a field or textarea; offsets are in bytes */
+void	ksetsel(Kit*, Knode*, int from, int to);	/* select, with the cursor at to; equal for none */
+char*	kgetsel(Knode*);			/* a copy of the selected text; free it */
+int	kinsert(Kit*, Knode*, char*);		/* in place of the selection; 1 if anything changed */
+int	kcut(Kit*, Knode*);
+int	kcopy(Kit*, Knode*);
+int	kpaste(Kit*, Knode*);
+void	ksnarfput(char*);			/* the system clipboard */
+char*	ksnarfget(void);			/* nil if it is empty; free it */
 
 /* menus and dialogs */
 int	kitaddlayout(Kit*, char *layout);	/* more menus and dialogs, in the layout language */
@@ -208,6 +233,8 @@ void	kpaintreset(void);
 /* the platform file: the only code that differs between plan9port and Plan 9 */
 int	kplatopen(char *title, int w, int h);
 void	kplatresize(int w, int h);
+char*	kplatgetsnarf(void);	/* nil if there is none */
+void	kplatputsnarf(char*);
 
 /* helpers shared by widgets and tools */
 void*	kmalloc(ulong);

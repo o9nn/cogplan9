@@ -1,4 +1,4 @@
-/* field: one line of editable text; hint=, icon= */
+/* field: one line of editable text; hint=, icon=, readonly=1 */
 #include <u.h>
 #include <libc.h>
 #include <draw.h>
@@ -33,9 +33,9 @@ static void
 drawfield(Kit *k, Knode *n, Image *dst)
 {
 	Ktheme *t;
-	Rectangle in, old, clip;
+	Rectangle in, old, clip, s;
 	char *hint, *icon;
-	int rad, cx, fh, y;
+	int rad, cx, fh, y, from, to;
 
 	t = k->theme;
 	rad = t->radius;
@@ -68,115 +68,71 @@ drawfield(Kit *k, Knode *n, Image *dst)
 		return;
 	replclipr(dst, 0, clip);
 	string(dst, Pt(in.min.x - n->scroll, y), t->col[n->disabled ? Cmuted : Ctext], ZP, t->font[Fbody], n->text);
+	kselrange(n, &from, &to);
+	if(k->focus == n && from < to){
+		s = Rect(in.min.x - n->scroll + ktextnwidth(k, Fbody, n->text, from), y,
+			in.min.x - n->scroll + ktextnwidth(k, Fbody, n->text, to), y + fh);
+		if(rectclip(&s, clip)){
+			draw(dst, s, t->col[Cselect], nil, ZP);
+			replclipr(dst, 0, s);
+			string(dst, Pt(in.min.x - n->scroll, y), t->col[Conselect], ZP, t->font[Fbody], n->text);
+			replclipr(dst, 0, clip);
+		}
+	}
 	if(k->focus == n)
 		draw(dst, Rect(in.min.x + cx - n->scroll, y, in.min.x + cx - n->scroll + 1, y + fh), t->col[Ctext], nil, ZP);
 	replclipr(dst, 0, old);
 }
 
-static int
-rlen(char *s)
+int
+kfieldoff(Kit *k, Knode *n, Point p)
 {
-	Rune r;
+	int i, x, w, pw;
 
-	return chartorune(&r, s);
-}
-
-static int
-prev(char *s, int i)
-{
-	if(i <= 0)
-		return 0;
-	i--;
-	while(i > 0 && (s[i] & 0xC0) == 0x80)
-		i--;
+	x = p.x - textrect(k, n).min.x + n->scroll;
+	pw = 0;
+	for(i=0; n->text[i] != 0; i = knextrune(n->text, i)){
+		w = ktextnwidth(k, Fbody, n->text, knextrune(n->text, i));
+		if(x < (pw + w)/2)
+			break;
+		pw = w;
+	}
 	return i;
 }
 
 static int
 mouse(Kit *k, Knode *n, int what, Mouse *m)
 {
-	Rectangle in;
-	int i, x, w, pw;
-
 	if(what != Mdown && what != Mdrag)
 		return 0;
-	in = textrect(k, n);
-	x = m->xy.x - in.min.x + n->scroll;
-	pw = 0;
-	for(i=0; n->text[i] != 0; i += rlen(n->text+i)){
-		w = ktextnwidth(k, Fbody, n->text, i + rlen(n->text+i));
-		if(x < (pw + w)/2)
-			break;
-		pw = w;
-	}
-	n->cursor = i;
-	return 1;
-}
-
-static void
-splice(Knode *n, int from, int to, char *ins)
-{
-	char *s;
-
-	s = smprint("%.*s%s%s", from, n->text, ins, n->text+to);
-	if(s == nil)
-		sysfatal("out of memory");
-	free(n->text);
-	n->text = s;
-	n->cursor = from + strlen(ins);
+	return keditmouse(k, n, what, m, kfieldoff(k, n, m->xy));
 }
 
 static int
 key(Kit *k, Knode *n, Rune r)
 {
-	char buf[UTFmax+1];
-	int len, i;
+	int len;
 
 	len = strlen(n->text);
 	switch(r){
 	case '\n':
 		kemit(k, n, Ksubmit);
 		return 1;
-	case Kleft:
-		n->cursor = prev(n->text, n->cursor);
-		return 1;
-	case Kright:
-		if(n->cursor < len)
-			n->cursor += rlen(n->text + n->cursor);
-		return 1;
 	case Khome:
 	case 0x01:	/* ^A */
-		n->cursor = 0;
+		ksetsel(k, n, 0, 0);
 		return 1;
 	case Kend:
 	case 0x05:	/* ^E */
-		n->cursor = len;
+		ksetsel(k, n, len, len);
 		return 1;
 	case 0x15:	/* ^U */
-		if(len == 0)
+		if(len == 0 || kattrint(n, "readonly", 0))
 			return 0;
-		splice(n, 0, len, "");
-		break;
-	case Kbs:
-		if(n->cursor == 0)
-			return 0;
-		splice(n, prev(n->text, n->cursor), n->cursor, "");
-		break;
-	case Kdel:
-		if(n->cursor >= len)
-			return 0;
-		splice(n, n->cursor, n->cursor + rlen(n->text + n->cursor), "");
-		break;
-	default:
-		if(r < 0x20 || (r >= KF && r < KF+0x1000))
-			return 0;
-		i = runetochar(buf, &r);
-		buf[i] = 0;
-		splice(n, n->cursor, n->cursor, buf);
-		break;
+		ksetsel(k, n, 0, len);
+		return kinsert(k, n, "");
 	}
-	kemit(k, n, Kchange);
-	return 1;
+	return keditkey(k, n, r) > 0;
 }
 
 Kclass kfield = { "field", Kfocusable|Kfillx, nil, measure, nil, drawfield, mouse, key };

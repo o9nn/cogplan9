@@ -398,6 +398,297 @@ mid(Knode *n)
 	return Pt((n->r.min.x+n->r.max.x)/2, (n->r.min.y+n->r.max.y)/2);
 }
 
+static void
+typed(Kit *k, char *s)
+{
+	Rune r;
+
+	while(*s){
+		s += chartorune(&r, s);
+		kitkey(k, r);
+	}
+}
+
+static int
+textis(Knode *n, char *s)
+{
+	return strcmp(n->text, s) == 0;
+}
+
+static int
+selis(Knode *n, char *want)
+{
+	char *s;
+	int ok;
+
+	s = kgetsel(n);
+	ok = strcmp(s, want) == 0;
+	free(s);
+	return ok;
+}
+
+static void
+press(Kit *k, Point p, int buttons, ulong msec)
+{
+	Mouse m;
+
+	memset(&m, 0, sizeof m);
+	m.xy = p;
+	m.buttons = buttons;
+	m.msec = msec;
+	kitmouse(k, m);
+}
+
+/* Without a display a character is 7 wide and a line 16 high; text starts 9,7 inside a textarea. */
+static Point
+at(Knode *n, int line, int col)
+{
+	return Pt(n->r.min.x + 9 + 7*col + 1, n->r.min.y + 7 + 16*line + 8 - n->scroll);
+}
+
+static void
+testselection(void)
+{
+	Kit *k;
+	Knode *f, *g;
+	char *s;
+	Point p;
+
+	k = must("col pad=10\n\tfield id=f text='one two three'\n\tfield id=g\n\tfield id=ro text=fixed readonly=1\n");
+	kitbind(k, "f", count, nil);
+	kitlayout(k, Rect(0, 0, 300, 200));
+	f = kitget(k, "f");
+	g = kitget(k, "g");
+	kfocus(k, f);
+	ksnarfput("before");
+	check("copy: nothing selected leaves the clipboard alone", kcopy(k, f) == 0 && (s = ksnarfget()) != nil && strcmp(s, "before") == 0);
+	ksetsel(k, f, 4, 7);
+	kitkey(k, 0x03);
+	kfocus(k, g);
+	kitkey(k, 0x16);
+	check("clipboard: ^C in one field and ^V in another", textis(g, "two") && textis(f, "one two three"));
+	kfocus(k, f);
+	changes = 0;
+	kitkey(k, 0x18);
+	check("clipboard: ^X removes the selection and reports one change", textis(f, "one  three") && changes == 1 && f->cursor == 4 && f->mark == 4);
+	ksetsel(k, f, 10, 5);
+	kitkey(k, 'X');
+	check("selection: typing replaces it, whichever way it was made", textis(f, "one  X"));
+	ksetsel(k, f, 0, 3);
+	kitkey(k, Kbs);
+	check("selection: backspace deletes just it", textis(f, "  X"));
+	ksettext(f, "alpha beta");
+	ksetsel(k, f, 2, 6);
+	kitkey(k, Kleft);
+	check("selection: Left collapses to its start", f->cursor == 2 && f->mark == 2);
+	ksetsel(k, f, 2, 6);
+	kitkey(k, Kright);
+	check("selection: Right collapses to its end", f->cursor == 6 && f->mark == 6);
+	kitkey(k, Kend);
+	kitkey(k, 0x17);
+	check("field: ^W removes the word before the cursor", textis(f, "alpha "));
+	kitkey(k, Kdown);
+	check("field: arrow keys that mean nothing here type nothing", textis(f, "alpha "));
+	ksnarfput("a\r\nb\tc\n");
+	ksettext(f, "");
+	kitkey(k, 0x16);
+	check("field: pasted lines and tabs become spaces, the last newline goes", textis(f, "a b c"));
+	ksettext(f, "héé");
+	ksetsel(k, f, 2, 4);
+	check("selection: offsets inside a character move to its start", f->mark == 1 && f->cursor == 3);
+
+	ksettext(f, "one two three");
+	p = Pt(f->r.min.x + 9 + 7*5, mid(f).y);
+	press(k, p, 1, 1000); press(k, p, 0, 1050);
+	press(k, p, 1, 1200); press(k, p, 0, 1250);
+	check("mouse: a double click selects a word", selis(f, "two"));
+	press(k, p, 1, 1400); press(k, p, 0, 1450);
+	check("mouse: a triple click selects the line", selis(f, "one two three"));
+	press(k, p, 1, 3000); press(k, p, 0, 3050);
+	check("mouse: a later single click selects nothing", f->mark == f->cursor && f->cursor == 5);
+	press(k, addpt(p, Pt(35, 0)), 32, 4000); press(k, addpt(p, Pt(35, 0)), 0, 4050);
+	check("mouse: Shift and a click extend the selection", selis(f, "wo th"));
+	press(k, Pt(f->r.min.x + 9, p.y), 1, 6000);
+	press(k, Pt(f->r.min.x + 9 + 21, p.y), 1, 6100);
+	check("mouse: dragging selects", selis(f, "one"));
+	press(k, Pt(f->r.min.x + 9 + 21, p.y), 3, 6200);
+	check("chord: button 2 while 1 is held cuts", textis(f, " two three"));
+	press(k, Pt(f->r.min.x + 9 + 21, p.y), 1, 6300);
+	press(k, Pt(f->r.min.x + 9 + 28, p.y), 5, 6400);
+	check("chord: then button 3 puts it back", textis(f, "one two three") && k->nopen == 0);
+	press(k, Pt(f->r.min.x + 9 + 28, p.y), 4, 6500);
+	press(k, Pt(f->r.min.x + 9 + 28, p.y), 0, 6600);
+	check("chord: letting go opens no menu", k->nopen == 0);
+
+	f = kitget(k, "ro");
+	kfocus(k, f);
+	typed(k, "x");
+	kitkey(k, Kbs);
+	kitkey(k, 0x16);
+	kitkey(k, 0x15);
+	check("readonly: a field cannot be changed", textis(f, "fixed"));
+	ksetsel(k, f, 0, 3);
+	kitkey(k, 0x18);
+	kitkey(k, 0x03);
+	s = ksnarfget();
+	check("readonly: it can be copied, and cutting leaves it", textis(f, "fixed") && s != nil && strcmp(s, "fix") == 0);
+	kitfree(k);
+}
+
+static Knode*
+menurow(Kit *k, char *text)
+{
+	Knode *c;
+
+	for(c=k->open[0]->child; c!=nil; c=c->next)
+		if(strcmp(c->text, text) == 0)
+			return c;
+	return nil;
+}
+
+static void
+testeditmenu(void)
+{
+	Kit *k;
+	Knode *f, *c;
+	char *s;
+
+	k = must("col pad=10 context=m\n\tfield id=f text='one two'\n\tfield id=own text=x context=m\n\tfield id=off text=x disabled=1\nmenu id=m\n\titem id=i text=Mine\n");
+	kitlayout(k, Rect(0, 0, 400, 300));
+	f = kitget(k, "f");
+	press(k, mid(f), 4, 0); press(k, mid(f), 0, 0);
+	check("edit menu: button 3 in a field opens it and focuses the field", k->nopen == 1 && menurow(k, "Paste") != nil && k->focus == f);
+	check("edit menu: Cut and Copy are grey with nothing selected", menurow(k, "Cut")->disabled && menurow(k, "Copy")->disabled && !menurow(k, "Paste")->disabled);
+	c = menurow(k, "Select all");
+	click(k, mid(c));
+	check("edit menu: Select all", k->nopen == 0 && selis(f, "one two"));
+	press(k, Pt(f->r.min.x + 9 + 7, mid(f).y), 4, 0); press(k, Pt(f->r.min.x + 9 + 7, mid(f).y), 0, 0);
+	check("edit menu: opening it inside the selection keeps it", selis(f, "one two") && !menurow(k, "Cut")->disabled);
+	click(k, mid(menurow(k, "Cut")));
+	s = ksnarfget();
+	check("edit menu: Cut", textis(f, "") && s != nil && strcmp(s, "one two") == 0);
+	s = kitfmt(k, 0);
+	check("edit menu: it is not part of the layout", strstr(s, "kitedit") == nil && kitget(k, "kiteditcut") == nil);
+	free(s);
+	press(k, mid(kitget(k, "own")), 4, 0); press(k, mid(kitget(k, "own")), 0, 0);
+	check("edit menu: the element's own context= wins", k->nopen == 1 && menurow(k, "Mine") != nil);
+	kcloseall(k);
+	press(k, mid(kitget(k, "off")), 4, 0); press(k, mid(kitget(k, "off")), 0, 0);
+	check("edit menu: a disabled field leaves button 3 to what is around it", k->nopen == 1 && menurow(k, "Mine") != nil);
+	kitfree(k);
+}
+
+static void
+testtextarea(void)
+{
+	Kit *k, *k2;
+	Knode *t, *d;
+	Mouse m;
+	char *s, *u;
+	int i, old;
+
+	/* 20 characters wide: 1+8 left, 12+1 right, 1 for the cursor */
+	k = must("col pad=0\n\ttextarea id=t w=163 h=94 text='one two three four five\\nsix'\n\ttextarea id=e w=163 h=94\n");
+	kitbind(k, "t", count, nil);
+	kitlayout(k, Rect(0, 0, 300, 300));
+	t = kitget(k, "t");
+	check("textarea: \\n in text= is a new line, and it opens at the top", textis(t, "one two three four five\nsix") && t->cursor == 0);
+	click(k, at(t, 1, 2));
+	check("textarea: long lines break after a space", t->cursor == 21);
+	click(k, at(t, 2, 1));
+	check("textarea: the next line follows the broken one", t->cursor == 25);
+	kitkey(k, Kup);
+	check("textarea: Up goes to the broken part of the line", t->cursor == 20);
+	kitkey(k, Khome);
+	check("textarea: Home stops at the start of the shown line", t->cursor == 19);
+	kitkey(k, Kup);
+	kitkey(k, Kend);
+	check("textarea: End stays on the shown line", t->cursor == 18);
+	ksetsel(k, t, 12, 12);
+	kitkey(k, Kdown);
+	kitkey(k, Kdown);
+	check("textarea: Down through a short line", t->cursor == 27);
+	kitkey(k, Kup);
+	kitkey(k, Kup);
+	check("textarea: Up again returns to the same column", t->cursor == 12);
+	kitkey(k, Kup);
+	check("textarea: Up from the first line goes to the start", t->cursor == 0);
+	changes = submits = 0;
+	kitkey(k, '\n');
+	check("textarea: Enter makes a line and does not submit", t->text[0] == '\n' && changes == 1 && submits == 0);
+
+	ksettext(t, "a\nb\nc");
+	ksetsel(k, t, 0, 4);
+	kitkey(k, 0x18);
+	check("textarea: cutting across lines", textis(t, "c"));
+	kfocus(k, kitget(k, "e"));
+	ksnarfput("x\r\n\ty\n");
+	kitkey(k, 0x16);
+	check("textarea: pasting keeps lines and tabs, not carriage returns", textis(kitget(k, "e"), "x\n\ty\n"));
+	kitkey(k, Kup);
+	kitkey(k, Kend);
+	kitkey(k, 0x15);
+	check("textarea: ^U clears back to the start of the line", textis(kitget(k, "e"), "x\n\n"));
+	ksettext(kitget(k, "e"), "abcdefghijklmnopqrstuvwxyz");
+	click(k, at(kitget(k, "e"), 1, 0));
+	check("textarea: a word longer than a line is broken", kitget(k, "e")->cursor == 20);
+
+	/* scrolling: five lines show */
+	ksettext(t, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9");
+	kfocus(k, t);
+	ksetsel(k, t, 0, 0);
+	for(i=0; i<6; i++)
+		kitkey(k, Kdown);
+	check("textarea: the cursor scrolls into view", t->cursor == 12 && t->scroll == 32);
+	memset(&m, 0, sizeof m);
+	m.xy = mid(t);
+	m.buttons = 8;
+	kitmouse(k, m);
+	check("textarea: the wheel scrolls and leaves the cursor", t->scroll == 0 && t->cursor == 12);
+	kitkey(k, 'x');
+	check("textarea: typing brings the cursor back into view", t->scroll == 32 && textis(t, "0\n1\n2\n3\n4\n5\nx6\n7\n8\n9"));
+	press(k, at(t, 3, 0), 1, 0);
+	press(k, Pt(t->r.min.x+12, t->r.max.y+20), 1, 0);
+	old = t->scroll;
+	check("textarea: dragging past the bottom scrolls while the pointer rests", kittick(k) && t->scroll > old && t->cursor > t->mark);
+	press(k, Pt(0, 0), 0, 0);
+	ksetsel(k, t, 0, 0);
+	press(k, Pt(t->r.max.x-6, t->r.min.y+10), 1, 0);
+	press(k, Pt(t->r.max.x-6, t->r.max.y+100), 1, 0);
+	check("textarea: dragging its bar scrolls to the end and selects nothing", t->scroll == 10*16+14-94 && t->mark == t->cursor);
+	press(k, Pt(0, 0), 0, 0);
+	kitfree(k);
+
+	k = must("col\n\ttextarea id=t text='a\\\\b\\tc'\n\ttextarea id=f text=@tests/run\ndialog id=d\n\ttextarea id=dt\n\tbutton id=ok text=OK close=1 default=1\n");
+	kitlayout(k, Rect(0, 0, 400, 400));
+	check("textarea: \\\\ and \\t in text=", textis(kitget(k, "t"), "a\\b\tc"));
+	check("textarea: text=@file reads the file", strncmp(kitget(k, "f")->text, "#!/bin/sh\n", 10) == 0);
+	s = kitfmt(k, 1);
+	k2 = must(s);
+	check("format: a standalone layout carries the file's text", strstr(s, "@tests/run") == nil && textis(kitget(k2, "f"), kitget(k, "f")->text));
+	free(s);
+	kitfree(k2);
+	kdialogopen(k, "d");
+	d = kitget(k, "dt");
+	kfocus(k, d);
+	kitkey(k, '\n');
+	check("dialog: Enter in a textarea makes a line instead of pressing the default", textis(d, "\n") && k->nopen == 1);
+	kitfree(k);
+
+	k = must("col pad=0 gap=0\n\tlabel id=w wrap=1 text='one two three four five six seven'\n\tlabel id=n text=next\n");
+	kitlayout(k, Rect(0, 0, 105, 300));
+	check("label: wrap=1 takes the lines it needs", Dy(kitget(k, "w")->r) == 3*16+2 && kitget(k, "n")->r.min.y == 50);
+	kitlayout(k, Rect(0, 0, 600, 300));
+	check("label: and gives them back when there is room", Dy(kitget(k, "w")->r) == 18 && kitget(k, "n")->r.min.y == 18);
+	kalert(k, "T", "first\nback\\slash", "OK", nil, nil);
+	u = kitget(k, "kitalert")->child->text;
+	check("alert: its text may have several lines", strcmp(u, "first\nback\\slash") == 0);
+	kitfree(k);
+
+	bad("error: lines= must be positive", "col\n\ttextarea lines=0\n", "lines must be");
+	bad("error: a missing text file", "col\n\ttextarea text=@/nonexistent\n", "cannot read");
+}
+
 void
 threadmain(int argc, char **argv)
 {
@@ -537,6 +828,9 @@ threadmain(int argc, char **argv)
 	testoverlays();
 	testscroll();
 	testtips();
+	testselection();
+	testeditmenu();
+	testtextarea();
 
 	print("%d checks, %d failed\n", ran, failed);
 	threadexitsall(failed ? "fail" : nil);

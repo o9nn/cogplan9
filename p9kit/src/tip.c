@@ -59,10 +59,16 @@ ktipmouse(Kit *k, Mouse *m)
 int
 kittick(Kit *k)
 {
+	Knode *n;
+
 	if(k->tip != nil && !k->tipshown && nsec() - k->tipsince >= Delay){
 		k->tipshown = 1;
 		return 1;
 	}
+	/* a selection being dragged past the edge keeps scrolling while the pointer rests there */
+	n = k->press;
+	if(kistextarea(n) && n->hot < 0 && !k->chorded && (k->mouse.xy.y < n->r.min.y || k->mouse.xy.y >= n->r.max.y))
+		return n->class->mouse(k, n, Mdrag, &k->mouse);
 	return 0;
 }
 

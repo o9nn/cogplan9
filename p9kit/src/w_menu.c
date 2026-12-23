@@ -625,9 +625,12 @@ kcontextat(Kit *k, Point p)
 	scope = kdialogscope(k);
 	if(scope == nil)
 		scope = k->root;
-	for(n=kdeepest(scope, p); n!=nil; n=n->parent)
+	for(n=kdeepest(scope, p); n!=nil; n=n->parent){
 		if((v = kattr(n, "context")) != nil && !n->disabled)
 			return koverlay(k, v, "menu");
+		if(keditable(n) && !n->disabled)
+			return keditmenu(k);
+	}
 	return nil;
 }
 
@@ -885,12 +888,12 @@ kdialogenter(Kit *k, Knode *d)
 	return 1;
 }
 
-/* a ready-made dialog: a title, a line of text and buttons separated by | */
+/* a ready-made dialog: a title, some text and buttons separated by | */
 int
 kalert(Kit *k, char *title, char *text, char *buttons, Khandler *fn, void *aux)
 {
 	Fmt f;
-	char *s, *b, *bs[8], id[32];
+	char *s, *t, *b, *bs[8], id[32];
 	int i, nb, r;
 
 	quotefmtinstall();
@@ -900,8 +903,11 @@ kalert(Kit *k, char *title, char *text, char *buttons, Khandler *fn, void *aux)
 	nb = getfields(b, bs, nelem(bs), 0, "|");
 	fmtstrinit(&f);
 	fmtprint(&f, "dialog id=kitalert title=%q\n", title != nil ? title : "");
-	if(text != nil && text[0] != 0)
-		fmtprint(&f, "\tlabel text=%q tone=muted\n", text);
+	if(text != nil && text[0] != 0){
+		t = kescape(text);
+		fmtprint(&f, "\tlabel text=%q tone=muted wrap=1\n", t);
+		free(t);
+	}
 	fmtprint(&f, "\trow\n\t\tspacer\n");
 	for(i=0; i<nb; i++)
 		fmtprint(&f, "\t\tbutton id=kitalert%d text=%q close=1%s\n", i, bs[i],

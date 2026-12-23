@@ -13,7 +13,7 @@
 #include "kit.h"
 #include "impl.h"
 
-enum { Bar = 6, Gutter = 12, Minthumb = 24, Step = 48, Natural = 20 };
+enum { Minthumb = 24, Step = 48, Natural = 20 };
 
 static int
 padx(Kit *k, Knode *n)
@@ -129,31 +129,37 @@ arrange(Kit *k, Knode *n)
 	}
 }
 
-static Rectangle
-track(Knode *n)
+/* the bar inside r's right edge, and the part of it that stands for what shows */
+Rectangle
+kbartrack(Rectangle r)
 {
 	int x;
 
-	x = n->r.max.x - Gutter + (Gutter-Bar)/2;
-	return Rect(x, n->r.min.y + 2, x+Bar, n->r.max.y - 2);
+	x = r.max.x - Gutter + (Gutter-Bar)/2;
+	return Rect(x, r.min.y + 2, x+Bar, r.max.y - 2);
+}
+
+Rectangle
+kbarthumb(Rectangle r, int content, int scroll)
+{
+	Rectangle t;
+	int th, ty, m;
+
+	t = kbartrack(r);
+	m = content - Dy(r);
+	th = content > 0 ? Dy(t)*Dy(r)/content : Dy(t);
+	if(th < Minthumb)
+		th = Minthumb;
+	if(th > Dy(t))
+		th = Dy(t);
+	ty = t.min.y + (m > 0 ? (Dy(t)-th)*scroll/m : 0);
+	return Rect(t.min.x, ty, t.max.x, ty+th);
 }
 
 static Rectangle
 thumb(Kit *k, Knode *n)
 {
-	Rectangle t;
-	int ch, th, ty, m;
-
-	t = track(n);
-	ch = contenth(k, n);
-	m = maxscroll(k, n);
-	th = ch > 0 ? Dy(t)*Dy(n->r)/ch : Dy(t);
-	if(th < Minthumb)
-		th = Minthumb;
-	if(th > Dy(t))
-		th = Dy(t);
-	ty = t.min.y + (m > 0 ? (Dy(t)-th)*n->scroll/m : 0);
-	return Rect(t.min.x, ty, t.max.x, ty+th);
+	return kbarthumb(n->r, contenth(k, n), n->scroll);
 }
 
 static void
@@ -190,10 +196,10 @@ mouse(Kit *k, Knode *n, int what, Mouse *m)
 			n->scroll += (m->xy.y < th.min.y ? -1 : 1)*(Dy(n->r) - Step);
 		break;
 	case Mdrag:
-		room = Dy(track(n)) - Dy(th);
+		room = Dy(kbartrack(n->r)) - Dy(th);
 		if(n->cursor < 0 || room <= 0)
 			return 0;
-		n->scroll = (m->xy.y - n->cursor - track(n).min.y)*maxscroll(k, n)/room;
+		n->scroll = (m->xy.y - n->cursor - kbartrack(n->r).min.y)*maxscroll(k, n)/room;
 		break;
 	case Mup:
 		n->cursor = -1;

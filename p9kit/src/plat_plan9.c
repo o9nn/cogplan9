@@ -33,3 +33,34 @@ kplatopen(char *title, int w, int h)
 	kplatresize(w, h);
 	return getwindow(display, Refnone);
 }
+
+/* rio's snarf buffer */
+char*
+kplatgetsnarf(void)
+{
+	char *s;
+
+	s = kreadfile("/dev/snarf");
+	if(s != nil && s[0] == 0){
+		free(s);
+		return nil;
+	}
+	return s;
+}
+
+void
+kplatputsnarf(char *s)
+{
+	int fd, n, m, len;
+
+	fd = open("/dev/snarf", OWRITE|OTRUNC);
+	if(fd < 0)
+		return;
+	len = strlen(s);
+	for(n=0; n<len; n+=m){
+		m = len-n > 8192 ? 8192 : len-n;
+		if(write(fd, s+n, m) != m)
+			break;
+	}
+	close(fd);
+}

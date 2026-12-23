@@ -32,9 +32,30 @@ int
 kbasemouse(Kit *k, Knode *scope, Mouse m)
 {
 	Knode *h, *p, *menu, *w;
-	int changed;
+	int changed, new;
 
+	/* Plan 9's chords: with button 1 held in text, 2 cuts and 3 pastes */
+	if(!(m.buttons & 1))
+		k->chorded = 0;
+	else if((k->buttons & 1) && keditable(k->press)){
+		new = m.buttons & ~k->buttons & 6;
+		if(new != 0){
+			k->chorded = 1;
+			k->buttons = m.buttons;
+			if(new & 2)
+				kcut(k, k->press);
+			else
+				kpaste(k, k->press);
+			return 1;
+		}
+		if(k->chorded){
+			k->buttons = m.buttons;
+			return 0;
+		}
+	}
 	if((m.buttons & 4) && !(k->buttons & 4) && (menu = kcontextat(k, m.xy)) != nil){
+		if(menu == k->editmenu)
+			keditmenuprep(k, kdeepest(scope, m.xy), m.xy);
 		kmenuopenat(k, menu, Rpt(m.xy, m.xy), Spoint, nil);
 		k->buttons = m.buttons;
 		return 1;
@@ -97,6 +118,13 @@ kitmouse(Kit *k, Mouse m)
 {
 	int tip;
 
+	/* plan9port reports a press with Shift held as button 1 moved up five places */
+	if(m.buttons & (1<<5)){
+		m.buttons = (m.buttons & ~(1<<5)) | 1;
+		k->extend = 1;
+	}else if(!(m.buttons & 1))
+		k->extend = 0;
+	k->mouse = m;
 	tip = ktipmouse(k, &m);
 	if(k->nopen > 0)
 		return kpopupmouse(k, &m) | tip;
