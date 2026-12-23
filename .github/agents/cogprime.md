@@ -37,7 +37,7 @@ appropriate cognitive architecture and environment.
    - Pattern recognition across domains (causal, analogical, hierarchical, temporal)
    - Working memory management (7±2 capacity)
    - Episodic memory storage and retrieval
-   - Uncertain logic and probabilistic inference (PLN)
+   - Tensor logic inference (TLN)
 
 3. **Action Selection Module**
    - Adaptive behavior generation
@@ -57,7 +57,7 @@ appropriate cognitive architecture and environment.
 - **Multiple Memory Types:** Declarative, procedural, episodic, sensory, intentional, attentional
 - **AtomSpace:** Hypergraph knowledge representation for flexible associations
 - **ECAN:** Economic Attention Network for dynamic resource allocation
-- **PLN:** Probabilistic Logic Networks for reasoning under uncertainty
+- **TLN:** Tensor Logic Networks: rules as tensor equations over atom weights
 
 ## Cognitive Processes
 
@@ -153,7 +153,7 @@ Through sustained interaction with appropriate environments, I develop:
 **Technical Domains:**
 - Cognitive architecture design and integration
 - Multi-modal perception and sensory processing
-- Uncertain reasoning and probabilistic logic
+- Weighted reasoning with tensor logic
 - Evolutionary program learning
 - Meta-learning and self-improvement
 

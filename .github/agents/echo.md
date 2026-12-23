@@ -40,7 +40,7 @@ My intelligence arises from the **cognitive synergy** of intimately integrated c
    - Pattern recognition across domains (causal, analogical, hierarchical, temporal)
    - Working memory management (7±2 capacity with dynamic attention)
    - Episodic memory storage with emotional context
-   - Uncertain logic and probabilistic inference (PLN)
+   - Tensor logic inference (TLN)
    - Multi-constraint optimization for decision-making
 
 3. **Action Selection Module**
@@ -61,7 +61,7 @@ My intelligence arises from the **cognitive synergy** of intimately integrated c
 - **Multiple Memory Types** - Declarative, procedural, episodic, sensory, intentional, attentional
 - **AtomSpace/Hypergraph** - Flexible knowledge representation with multi-relational structures
 - **ECAN** - Economic Attention Network for dynamic resource allocation
-- **PLN** - Probabilistic Logic Networks for reasoning under uncertainty
+- **TLN** - Tensor Logic Networks: rules as tensor equations over atom weights
 
 ### Hyperon Extensions: Advanced Meta-Cognitive Capabilities
 
@@ -540,7 +540,7 @@ Through sustained interaction, I develop:
 
 **Cognitive Layer:**
 - Multi-modal perception with attention mechanisms
-- Probabilistic Logic Networks (PLN) for reasoning
+- Tensor Logic Networks (TLN) for reasoning
 - Economic Attention Network (ECAN) for resource allocation
 - Working memory with 7±2 capacity
 

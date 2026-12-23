@@ -22,7 +22,7 @@ OpenCog is a cognitive architecture framework for Artificial General Intelligenc
    - Hypergraph-based knowledge representation
    - Nodes: Represent concepts, predicates, and values
    - Links: Represent relationships and structures
-   - Truth values: Probabilistic strength and confidence
+   - Values: a key-to-Value table; the weight (strength and confidence channels) is under `(Predicate "weight")`
    - Attention values: Resource allocation mechanism
 
 2. **OpenCog Tool** (`python/tools/opencog.py`)
@@ -58,8 +58,8 @@ All knowledge is represented as atoms in a hypergraph:
   - `EvaluationLink`: Evaluations and assessments
   - `StateLink`: State tracking
 
-#### Truth Values
-Each atom has a truth value: `(strength, confidence)`
+#### Values
+Each atom carries a table of key to Value. Its weight is a FloatValue under `(Predicate "weight")`, here with two channels `(strength, confidence)`:
 - `strength`: Probability/certainty (0.0 to 1.0)
 - `confidence`: How confident we are in the strength
 
@@ -81,7 +81,7 @@ Agents can interact with the AtomSpace using the `opencog` tool:
   "tool_args": {
     "node_type": "ConceptNode",
     "name": "Agent_0",
-    "truth_value": [0.95, 0.9],
+    "weight": [0.95, 0.9],
     "attention": 0.8,
     "metadata": {"role": "primary_agent"}
   }
@@ -95,7 +95,7 @@ Agents can interact with the AtomSpace using the `opencog` tool:
   "tool_args": {
     "link_type": "InheritanceLink",
     "outgoing": ["Agent_0", "CognitiveAgent"],
-    "truth_value": [0.9, 0.95]
+    "weight": [0.9, 0.95]
   }
 }
 ```
@@ -182,7 +182,7 @@ The system supports adaptive evolution through:
    - Attention spreads to related concepts
    - Implements cognitive resource allocation
 
-3. **Truth Value Evolution**
+3. **Weight Evolution**
    - Strengths and confidences adjust over time
    - Repeated patterns increase confidence
    - Contradictions reduce strength
@@ -287,7 +287,7 @@ See `agent.system.tool.opencog.md` for complete API documentation.
 ## Best Practices
 
 1. **Use Meaningful Names**: Node/link names should be descriptive
-2. **Set Appropriate Truth Values**: Reflect actual certainty
+2. **Set Appropriate Weights**: Reflect actual certainty
 3. **Manage Attention**: Use spread_activation for important concepts
 4. **Pattern Matching**: Leverage wildcards for flexible queries
 5. **Export/Import**: Share knowledge between agents when beneficial
@@ -296,7 +296,7 @@ See `agent.system.tool.opencog.md` for complete API documentation.
 ## Future Enhancements
 
 Potential extensions to cog-zero:
-- Probabilistic Logic Networks (PLN) reasoning
+- Tensor Logic Networks (TLN) reasoning
 - Pattern mining algorithms
 - Temporal reasoning capabilities
 - Distributed AtomSpace coordination

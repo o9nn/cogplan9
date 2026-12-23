@@ -57,7 +57,7 @@ interface OntologicalDimension {
   specialized: {
     logic: ComponentState[];           // Reasoning systems
     cognitive: ComponentState[];       // Attention & spacetime
-    advanced: ComponentState[];        // PLN, mining
+    advanced: ComponentState[];        // TLN, mining
     learning: ComponentState[];        // MOSES, evolutionary
     language: ComponentState[];        // NLP processing
     health: number;                    // Specialized layer health
@@ -112,7 +112,7 @@ interface TeleologicalDimension {
 interface CognitiveDimension {
   reasoningSystems: {
     ure: CognitiveState;               // Rule engine
-    pln: CognitiveState;               // Probabilistic logic
+    tln: CognitiveState;               // Tensor logic
     health: number;
     fragmentationMarkers: number;       // TODO/FIXME count
   };

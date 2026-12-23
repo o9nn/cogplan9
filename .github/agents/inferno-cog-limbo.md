@@ -19,8 +19,8 @@ This implementation brings cognitive AI capabilities to resource-constrained and
 A fully functional OpenCog implementation in pure Limbo (1,009 lines of code) comprising:
 
 **Core Cognitive Modules:**
-- **AtomSpace** - Knowledge representation system with atoms and probabilistic truth values
-- **PLN (Probabilistic Logic Networks)** - Reasoning engine supporting deduction, induction, and abduction
+- **AtomSpace** - Knowledge representation system with atoms carrying Values (a weight under `(Predicate "weight")`)
+- **TLN (Tensor Logic Networks)** - Inference engine: rules are atoms read as tensor equations over weights (TLN replaces PLN)
 - **OpenCog** - High-level cognitive interface for knowledge management, learning, and pattern matching
 
 **Example Usage:**
@@ -28,9 +28,8 @@ A fully functional OpenCog implementation in pure Limbo (1,009 lines of code) co
 # Initialize cognitive system
 cogsys := opencog->init();
 
-# Create knowledge with truth values
-tv := atomspace->newtruthvalue(0.9, 0.8);
-atom := opencog->addknowledge(cogsys, "cat", tv);
+# Create knowledge with a weight (two channels)
+atom := opencog->addknowledge(cogsys, "cat", array[] of {0.9, 0.8});
 
 # Query and reason
 results := opencog->query(cogsys, "cat");
@@ -72,7 +71,7 @@ Shows end-to-end cognitive operations including initialization, knowledge creati
 
 **Test Suites:**
 - `atomtest.b` - 10 comprehensive tests for AtomSpace operations
-- `plntest.b` - 8 tests for all PLN inference operations
+- `tlntest.b` - 8 tests for all TLN inference operations
 
 ### Comprehensive Documentation (2,500+ lines)
 
@@ -97,11 +96,11 @@ Enhanced the repository's main README to include:
 ## Technical Achievements
 
 **Cognitive Capabilities:**
-- Knowledge representation with atoms and truth values
+- Knowledge representation with atoms and weights
 - Deductive reasoning (A→B, B→C ⇒ A→C)
 - Inductive reasoning (A→B ⇒ B→A with adjusted confidence)
 - Abductive reasoning (B→C, A→C ⇒ A→B)
-- Truth value revision and conjunction
+- Weight revision and conjunction
 - Learning from examples
 - Adaptive behavior based on feedback
 - Pattern matching
@@ -118,7 +117,7 @@ Enhanced the repository's main README to include:
 **Test Coverage:**
 - 18 comprehensive test cases covering all core functionality
 - AtomSpace: 10/10 tests validating CRUD operations and queries
-- PLN: 8/8 tests validating all inference operations
+- TLN: 8/8 tests validating all inference operations
 - Integration testing via demonstration application
 
 **Code Quality:**
@@ -151,7 +150,7 @@ This implementation provides a solid foundation for:
 - Distributed reasoning over 9P
 - Channel-based concurrency
 - GUI integration with tk toolkit
-- Extended PLN formula library
+- Extended TLN rule library
 
 ## Why This Matters
 

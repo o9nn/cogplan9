@@ -79,7 +79,7 @@ All agents integrate (to varying degrees) the four ways of knowing:
 4. **Participatory Knowing** (knowing-by-being) - Transformative identity
 
 ### Cognitive Architectures
-- **CogPrime:** AtomSpace, ECAN, PLN, cognitive synergy
+- **CogPrime:** AtomSpace, ECAN, TLN, cognitive synergy
 - **HyperCog:** Distributed processing, meta-learning, self-reflection
 - **SiliconSage:** 4E cognition (embodied, embedded, enacted, extended)
 

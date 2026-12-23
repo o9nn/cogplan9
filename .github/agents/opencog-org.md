@@ -70,7 +70,7 @@ The OpenCog ecosystem is organized into 9 hierarchical dependency layers, each b
 ### 5. Advanced Layer
 **Purpose**: Advanced reasoning and learning systems
 
-- **pln**: Probabilistic Logic Networks for uncertain reasoning
+- **pln**: Probabilistic Logic Networks (upstream; in this stack TLN, tensor logic networks, replaces it)
 - **miner**: Pattern mining algorithms for knowledge discovery
 - **asmoses**: Advanced MOSES implementation
 - **benchmark**: Performance benchmarking suite
