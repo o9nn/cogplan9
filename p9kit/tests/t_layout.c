@@ -43,11 +43,16 @@ bad(char *what, char *layout, char *expect)
 		print("      got: %s\n", kiterror());
 }
 
-static int clicks, changes, submits;
+static int clicks, changes, submits, closes;
+static char last[64];
 
 static void
 count(Kevent *e)
 {
+	if(e->node->id != nil)
+		snprint(last, sizeof last, "%s", e->node->id);
+	if(e->type == Kclose)
+		closes++;
 	if(e->type == Kclick)
 		clicks++;
 	if(e->type == Kchange)
@@ -68,6 +73,185 @@ click(Kit *k, Point p)
 	kitmouse(k, m);
 	m.buttons = 0;
 	kitmouse(k, m);
+}
+
+static Point mid(Knode*);
+
+static void
+mouseto(Kit *k, Point p, int buttons)
+{
+	Mouse m;
+
+	memset(&m, 0, sizeof m);
+	m.xy = p;
+	m.buttons = buttons;
+	kitmouse(k, m);
+}
+
+static void
+bindall(Kit *k, Knode *n)
+{
+	Knode *c;
+
+	if(n->id != nil)
+		kitbind(k, n->id, count, nil);
+	for(c=n->child; c!=nil; c=c->next)
+		bindall(k, c);
+}
+
+static char overlays[] =
+	"col pad=10\n"
+	"\trow id=bar\n"
+	"\t\tbutton id=file text=File menu=filemenu variant=ghost\n"
+	"\t\tbutton id=edit text=Edit menu=editmenu variant=ghost\n"
+	"\tlist id=l grow=1 context=ctx items='a|b'\n"
+	"menu id=filemenu\n"
+	"\titem id=new text=New shortcut=^N icon=plus\n"
+	"\titem id=open text=Open\n"
+	"\tdivider\n"
+	"\tmenu id=recent text=Recent\n"
+	"\t\titem id=r1 text=one.txt\n"
+	"\titem id=del text=Delete variant=danger opens=confirm\n"
+	"menu id=editmenu\n"
+	"\titem id=undo text=Undo\n"
+	"\titem id=wrap text='Wrap lines' check=1\n"
+	"\titem id=gone text=Gone disabled=1\n"
+	"menu id=ctx\n"
+	"\titem id=copy text=Copy\n"
+	"dialog id=confirm title='Delete it?'\n"
+	"\tlabel text='This cannot be undone.'\n"
+	"\tfield id=name\n"
+	"\trow\n"
+	"\t\tspacer\n"
+	"\t\tbutton id=cancel text=Cancel close=1\n"
+	"\t\tbutton id=ok text=Delete variant=danger close=1 default=1\n";
+
+static void
+testoverlays(void)
+{
+	Kit *k, *k2;
+	Knode *file, *edit, *fm, *em, *rec, *sub, *d, *l, *ctx;
+	Point p;
+	char *t1, *t2;
+	int n;
+
+	k = must(overlays);
+	bindall(k, k->root);
+	for(d=k->overlay; d!=nil; d=d->next)
+		bindall(k, d);
+	kitlayout(k, Rect(0, 0, 600, 400));
+	file = kitget(k, "file");
+	edit = kitget(k, "edit");
+	fm = kitget(k, "filemenu");
+	em = kitget(k, "editmenu");
+	rec = kitget(k, "recent");
+	d = kitget(k, "confirm");
+	l = kitget(k, "l");
+	ctx = kitget(k, "ctx");
+	check("overlay: menus and dialogs parse and are found by id", fm != nil && d != nil && kitget(k, "ok") != nil && k->nopen == 0);
+	check("overlay: a menu button is wider for its chevron", Dx(file->r) == 4*7 + 32 + 16);
+
+	clicks = 0;
+	mouseto(k, mid(file), 1);
+	check("menu: pressing a menu button opens its menu", k->nopen == 1 && k->open[0] == fm);
+	check("menu: it opens just below the button", fm->r.min.x == file->r.min.x && fm->r.min.y == file->r.max.y + 2);
+	mouseto(k, mid(file), 0);
+	check("menu: releasing on the button leaves it open", k->nopen == 1);
+	mouseto(k, mid(kitget(k, "new")), 0);
+	check("menu: the row under the pointer is highlighted", fm->hot == 0);
+	click(k, mid(kitget(k, "new")));
+	check("menu: clicking an item chooses it and closes the menu", clicks == 1 && strcmp(last, "new") == 0 && k->nopen == 0);
+
+	mouseto(k, mid(file), 1);
+	mouseto(k, mid(rec), 1);
+	sub = k->nopen == 2 ? k->open[1] : nil;
+	check("menu: pointing at a submenu row opens it to the right", sub == rec && rec->pop.min.x >= fm->r.max.x);
+	check("menu: the submenu row stays where it was in its menu", ptinrect(mid(rec), fm->r) && rec->pop.min.y < rec->r.min.y);
+	mouseto(k, mid(kitget(k, "r1")), 1);
+	mouseto(k, mid(kitget(k, "r1")), 0);
+	check("menu: press, drag and release on an item chooses it", strcmp(last, "r1") == 0 && k->nopen == 0);
+
+	click(k, mid(file));
+	mouseto(k, mid(edit), 0);
+	check("menu: sliding along a row of menu buttons switches menus", k->nopen == 1 && k->open[0] == em);
+	click(k, mid(kitget(k, "wrap")));
+	check("menu: a check item toggles", kitget(k, "wrap")->value == 1 && k->nopen == 0);
+	click(k, mid(edit));
+	n = clicks;
+	click(k, mid(kitget(k, "gone")));
+	check("menu: a disabled item does nothing", clicks == n && k->nopen == 1);
+	click(k, Pt(590, 390));
+	check("menu: a click outside closes it and goes no further", k->nopen == 0 && clicks == n);
+
+	k->focus = file;
+	kitkey(k, ' ');
+	check("menu keys: Space on a menu button opens it at the first row", k->nopen == 1 && fm->hot == 0);
+	kitkey(k, Kdown);
+	kitkey(k, Kdown);
+	check("menu keys: Down skips dividers", fm->hot == 3);
+	kitkey(k, Kright);
+	check("menu keys: Right opens a submenu at its first row", k->nopen == 2 && rec->hot == 0);
+	kitkey(k, Kleft);
+	check("menu keys: Left goes back", k->nopen == 1);
+	kitkey(k, Kup);
+	kitkey(k, '\n');
+	check("menu keys: Enter chooses", strcmp(last, "open") == 0 && k->nopen == 0);
+	kitkey(k, ' ');
+	kitkey(k, Kesc);
+	check("menu keys: Esc closes", k->nopen == 0 && k->focus == file);
+
+	p = mid(l);
+	mouseto(k, p, 4);
+	check("context menu: button 3 opens it at the pointer", k->nopen == 1 && k->open[0] == ctx && eqpt(ctx->r.min, addpt(p, Pt(1, 1))));
+	mouseto(k, p, 0);
+	check("context menu: releasing without moving leaves it open", k->nopen == 1);
+	click(k, mid(kitget(k, "copy")));
+	check("context menu: an item is chosen with button 1", strcmp(last, "copy") == 0 && k->nopen == 0);
+	mouseto(k, mid(kitget(k, "file")), 4);
+	check("context menu: only inside the element with context=", k->nopen == 0);
+	mouseto(k, mid(kitget(k, "file")), 0);
+
+	click(k, mid(file));
+	click(k, mid(kitget(k, "del")));
+	check("dialog: opens= opens it, after the menu closes", k->nopen == 1 && k->open[0] == d);
+	check("dialog: it is centred across the window", d->r.min.x + d->r.max.x == 600);
+	check("dialog: the first field gets the focus", k->focus == kitget(k, "name"));
+	kitkey(k, '\t');
+	kitkey(k, '\t');
+	kitkey(k, '\t');
+	check("dialog: Tab stays inside the dialog", k->focus == kitget(k, "name"));
+	n = clicks;
+	click(k, mid(file));
+	check("dialog: a click outside closes it and reports the close", k->nopen == 0 && closes == 1 && clicks == n);
+	k->focus = edit;
+	kitget(k, "name")->fn = nil;
+	kdialogopen(k, "confirm");
+	kitkey(k, '\n');
+	check("dialog: Enter in a field without a handler presses the default button", strcmp(last, "confirm") == 0 && clicks == n+1 && k->nopen == 0);
+	check("dialog: closing gives the focus back", k->focus == edit);
+	kdialogopen(k, "confirm");
+	kitkey(k, Kesc);
+	check("dialog: Esc closes it", k->nopen == 0 && closes == 3);
+	kdialogopen(k, "confirm");
+	check("dialog: cannot be replaced while it shows", kitaddlayout(k, "dialog id=confirm\n\tlabel text=x\n") < 0);
+	check("dialog: and the old one is still there", kitget(k, "ok") != nil);
+	click(k, mid(kitget(k, "cancel")));
+	check("dialog: close=1 closes it", k->nopen == 0 && strcmp(last, "confirm") == 0);
+
+	check("alert: kalert opens a ready-made dialog", kalert(k, "Saved", "All done", "Later|Open", count, nil) == 0 && k->nopen == 1);
+	click(k, mid(kitget(k, "kitalert1")));
+	check("alert: its buttons call the handler and close it", k->nopen == 0 && clicks == n+3 && strcmp(last, "kitalert1") == 0);
+	check("alert: a second alert replaces the first", kalert(k, "Again", nil, nil, count, nil) == 0 && kitget(k, "kitalert1") == nil);
+	kcloseall(k);
+
+	t1 = kitfmt(k, 0);
+	k2 = must(t1);
+	t2 = kitfmt(k2, 0);
+	check("format: menus and dialogs are written back out", strcmp(t1, t2) == 0 && strstr(t1, "\ndialog id=confirm") != nil);
+	free(t1);
+	free(t2);
+	kitfree(k2);
+	kitfree(k);
 }
 
 static Point
@@ -204,6 +388,15 @@ threadmain(int argc, char **argv)
 	bad("error: empty layout", "# nothing\n", "no elements");
 	bad("error: unknown theme", "window 300 200 theme=nosuch\ncol\n", "cannot be read");
 	bad("error: line numbers are reported", "col\n\tlabel text=ok\n\tgizmo\n", "line 3");
+	bad("error: menu= names a missing menu", "col\n\tbutton text=x menu=nope\n", "names no menu");
+	bad("error: opens= names a missing dialog", "col\n\tbutton text=x opens=nope\n", "names no dialog");
+	bad("error: an item outside a menu", "col\n\titem text=x\n", "goes inside a menu");
+	bad("error: a menu at the margin needs an id", "col\nmenu\n\titem text=x\n", "needs an id");
+	bad("error: a button inside a menu", "col\nmenu id=m\n\tbutton text=x\n", "holds items");
+	bad("error: a submenu needs text", "col\nmenu id=m\n\tmenu\n", "needs text");
+	bad("error: a dialog inside an element", "col\n\tdialog id=d\n", "left margin");
+	bad("error: only menus and dialogs", "menu id=m\n\titem text=x\n", "no main element");
+	testoverlays();
 
 	print("%d checks, %d failed\n", ran, failed);
 	threadexitsall(failed ? "fail" : nil);

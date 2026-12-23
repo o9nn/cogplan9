@@ -13,6 +13,8 @@ typedef struct Knode Knode;
 typedef struct Ktheme Ktheme;
 typedef void Khandler(Kevent*);
 
+enum { Kmaxopen = 8 };	/* menus and dialogs showing at once */
+
 /* colour tokens: every widget draws with these, never with literal colours */
 enum {
 	Cbg,		/* window background */
@@ -38,7 +40,7 @@ enum {
 enum { Fbody, Fbold, Ftitle, Nfont };
 
 /* event types sent to handlers */
-enum { Kclick, Kchange, Ksubmit, Kselect };
+enum { Kclick, Kchange, Ksubmit, Kselect, Kclose };	/* Kclose: a dialog was closed, by any means */
 
 /* what a widget's mouse function is being told */
 enum { Mdown, Mdrag, Mup, Mmove, Mleave, Mwheel };
@@ -50,6 +52,7 @@ enum {
 	Kfillx		= 1<<2,		/* stretches across a column */
 	Kfilly		= 1<<3,		/* stretches across a row */
 	Kpick		= 1<<4,		/* a box that shows only the child numbered by its value */
+	Kpopup		= 1<<5,		/* its children are shown in a popup, never inline */
 };
 
 struct Kattr {
@@ -100,6 +103,7 @@ struct Knode {
 	int nitem;
 	Khandler *fn;
 	void *aux;
+	Rectangle pop;		/* a menu's popup, when it shows; a submenu's r is its row in the parent */
 };
 
 struct Kevent {
@@ -121,6 +125,15 @@ struct Kit {
 	int focusring;		/* focus came from the keyboard, so show it */
 	int buttons;
 	int relayout;
+
+	/* menus and dialogs: defined at the left margin after the main element */
+	Knode *overlay;		/* every menu and dialog, chained through next */
+	Knode *open[Kmaxopen];	/* what is showing, bottom first: dialogs, then menus above them */
+	Knode *opener[Kmaxopen];	/* the button that opened a menu, if any */
+	Knode *savefocus[Kmaxopen];	/* focus to give back when a dialog closes */
+	Rectangle anchor[Kmaxopen];	/* what a menu was placed against */
+	int side[Kmaxopen];		/* and how: below it, to its right, or at a point */
+	int nopen;
 };
 
 /* building a UI */
@@ -151,6 +164,16 @@ void	kitemsclear(Knode*);
 void	kitemadd(Knode*, char*);
 void	kemit(Kit*, Knode*, int type);
 void	kfocus(Kit*, Knode*);
+
+/* menus and dialogs */
+int	kitaddlayout(Kit*, char *layout);	/* more menus and dialogs, in the layout language */
+int	kmenuopen(Kit*, char *id, Point);	/* a menu with its corner at a point */
+int	kdialogopen(Kit*, char *id);
+void	kmenubutton(Kit*, Knode*);		/* open the menu a button with menu= names */
+void	kclose(Kit*);			/* the topmost menu or dialog */
+void	kcloseall(Kit*);
+Knode*	kcontextat(Kit*, Point);		/* the context= menu for a point, or nil */
+int	kalert(Kit*, char *title, char *text, char *buttons, Khandler*, void *aux);
 
 /* themes */
 Ktheme*	kthemenew(char *builtin);

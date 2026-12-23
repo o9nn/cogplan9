@@ -12,6 +12,7 @@ that differs on Plan 9 proper is isolated (see *Porting*).
     tools/kit make                       # build o/libkit.a and o/kitview
     tools/kit test                       # logic tests, template builds, picture tests
     tools/kit view examples/gallery.ui   # every element; edits to the file reload live
+    tools/kit view examples/menus.ui     # menus, submenus, a context menu and dialogs
     tools/kit new list-detail myapp      # start an app from a template
     tools/kit run myapp/app.ui           # generate C, compile, start
 
@@ -20,7 +21,8 @@ that differs on Plan 9 proper is isolated (see *Porting*).
 you can also run `mk` and `mk test` directly.
 
 `kit view` has a right-button menu: dark theme, light theme, theme from
-the file, generate C, quit.
+the file, generate C, quit. Inside an element with `context=`, button 3
+opens that menu instead, as it would in the finished program.
 
 ## How it is put together
 
@@ -84,6 +86,55 @@ Space is in pixels; boxes default to a gap of two spacing units.
 | `tabs` | `items=a\|b\|c`, `for=<stack id>` |
 | `divider`, `spacer` | a hairline; flexible empty space |
 
+### Menus and dialogs
+
+Menus and dialogs are written at the left margin **after** the main
+element, each with an `id=`. They stay hidden until something opens
+them, then show above everything else.
+
+    col
+    	row
+    		button id=file text=File variant=ghost menu=filemenu
+    	list id=inbox grow=1 context=msgmenu items=@inbox.txt
+
+    menu id=filemenu
+    	item id=new text='New message' icon=edit shortcut=^N
+    	menu text='Open recent'
+    		item id=recent1 text=paper.tex
+    	divider
+    	item id=delete text='Delete…' icon=trash variant=danger opens=confirm
+
+    menu id=msgmenu
+    	item id=reply text=Reply icon=reply
+
+    dialog id=confirm title='Delete this message?'
+    	label text='It can be recovered from Expunged.' tone=muted
+    	row
+    		spacer
+    		button id=cancel text=Cancel close=1
+    		button id=ok text=Delete variant=danger close=1 default=1
+
+| Element or setting | What it does |
+|---|---|
+| `menu id=` | a popup menu: holds `item`s, submenus, `divider`s and `label`s (section headings) |
+| `menu text=` inside a menu | a submenu; it opens to the side when pointed at |
+| `item` | `text=`, `icon=`, `shortcut=` (shown on the right; not bound to a key), `check=1` with `value=1` for a tick that toggles, `variant=danger`, `disabled=1` |
+| `button menu=<id>` | opens the menu below the button when pressed, with a chevron. A row of these acts as a menu bar: once one is open, sliding along the row switches menus |
+| `context=<id>` on any element | button 3 inside it opens the menu at the pointer |
+| `dialog id=` | `title=`, `w=` (default at least 320), `persistent=1` (a click outside or Esc does not close it); children are stacked like a `col` |
+| `opens=<dialog id>` | on a button or item: opens the dialog after the click |
+| `close=1` | on a button in a dialog: closes it after the click |
+| `default=1` | on a button in a dialog: pressed by Enter |
+| `autofocus=1` | the element a dialog focuses when it opens; otherwise its first control |
+
+Menus open on press. Releasing over an item chooses it, so press, drag
+and release works as well as two clicks. The keyboard works too: Space,
+Enter or Down on a focused menu button opens its menu; the arrow keys
+move, Right and Left go into and out of submenus, Enter chooses and Esc
+closes. While a dialog shows, it keeps the pointer and keyboard: Tab
+stays inside it, Esc or a click outside closes it, and closing it gives
+the focus back to where it was.
+
 ## Themes
 
 A theme is a text file of tokens. Widgets never use literal colours,
@@ -112,9 +163,23 @@ for new ids). A handler looks like:
     		ksettext(kitget(e->kit, "status"), name->text);
     }
 
-Event types: `Kclick` (button), `Kchange` (field edit, check, switch,
-slider, tabs), `Ksubmit` (Enter in a field or list), `Kselect` (list row).
-State is in the node: `text`, `value`, `item[]`, `disabled`, `hidden`.
+Event types: `Kclick` (button or menu item), `Kchange` (field edit,
+check, switch, slider, tabs), `Ksubmit` (Enter in a field or list),
+`Kselect` (list row), `Kclose` (a dialog closed, by any means; bind the
+dialog's id to get it). State is in the node: `text`, `value`,
+`item[]`, `disabled`, `hidden`.
+
+Menus and dialogs from code:
+
+    kdialogopen(k, "confirm");           /* and kclose(k), kcloseall(k) */
+    kmenuopen(k, "msgmenu", Pt(x, y));
+    kalert(k, "Saved", "All messages are stored.", "Undo|OK", on_alert, nil);
+    kitaddlayout(k, "dialog id=ask title='Name?'\n\tfield id=askname\n");
+
+`kalert` builds and opens a small dialog; the last button is the
+default, and the handler gets each button (`e->node->text` is its
+label). `kitaddlayout` adds menus and dialogs in the layout language to
+a running UI, replacing one with the same id unless it is showing.
 
 ## Extending it
 
@@ -138,9 +203,9 @@ also add their own without touching the library: `kregister(&myclass)`.
 
 `mk test` runs three groups:
 
-1. `tests/t_layout.c`: parsing, error messages, layout arithmetic, clicks, keyboard focus, text editing, slider dragging, format round trip. Needs no display.
+1. `tests/t_layout.c`: parsing, error messages, layout arithmetic, clicks, keyboard focus, text editing, slider dragging, menus, submenus, context menus, dialogs, alerts, format round trip. Needs no display.
 2. Every template is generated and compiled.
-3. The gallery is rendered in both themes and compared byte for byte with `tests/golden/`. Needs a display. After an intended visual change, `tests/run -u`.
+3. The gallery, and `examples/menus.ui` with menus and dialogs open, are rendered and compared byte for byte with `tests/golden/`. Needs a display. After an intended visual change, `tests/run -u`. `kitview -o <id> -s out.bit` renders any layout with a menu or dialog open.
 
 ## Porting
 
@@ -150,8 +215,10 @@ also add their own without touching the library: `kregister(&myclass)`.
 
 ## Known gaps
 
-No menus, dialogs, tooltips, multi-line text, scrolling containers,
-text selection or clipboard yet. Shift-Tab does not go backwards. No
+No tooltips, multi-line text, scrolling containers, text selection or
+clipboard yet. Text in dialogs does not wrap: use one label per line.
+Menu shortcuts are labels only. Menus do not scroll, so a very long one
+is cut off by the window. Shift-Tab does not go backwards. No
 accessibility interface. Window contents are redrawn whole on each
 change, which is fine at this size and would need damage tracking for
 very large trees.

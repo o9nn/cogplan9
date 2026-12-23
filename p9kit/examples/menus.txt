@@ -1,0 +1,5 @@
+Ada Lovelace	Draft of the paper
+Grace Hopper	Compiler notes
+Ken Thompson	Plan 9 release
+Rob Pike	Acme screenshots
+Dennis Ritchie	Re: the C book

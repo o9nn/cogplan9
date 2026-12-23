@@ -43,11 +43,12 @@ kitlayout(Kit *k, Rectangle r)
 	k->root->r = r;
 	if(k->root->class->arrange != nil)
 		k->root->class->arrange(k, k->root);
+	kpopuplayout(k);
 	k->relayout = 0;
 }
 
-static void
-drawnode(Kit *k, Knode *n, Image *dst)
+void
+kdrawnode(Kit *k, Knode *n, Image *dst)
 {
 	Rectangle old, clip;
 	Knode *c;
@@ -56,7 +57,7 @@ drawnode(Kit *k, Knode *n, Image *dst)
 		return;
 	if(n->class->draw != nil)
 		n->class->draw(k, n, dst);
-	if(n->child == nil)
+	if(n->child == nil || (n->class->flags & Kpopup))
 		return;
 	old = dst->clipr;
 	clip = n->r;
@@ -64,7 +65,7 @@ drawnode(Kit *k, Knode *n, Image *dst)
 		return;
 	replclipr(dst, 0, clip);
 	for(c=n->child; c!=nil; c=c->next)
-		drawnode(k, c, dst);
+		kdrawnode(k, c, dst);
 	replclipr(dst, 0, old);
 }
 
@@ -79,6 +80,7 @@ kitdraw(Kit *k, Image *dst)
 		return;
 	replclipr(dst, 0, clip);
 	draw(dst, k->root->r, k->theme->col[Cbg], nil, ZP);
-	drawnode(k, k->root, dst);
+	kdrawnode(k, k->root, dst);
+	kpopupdraw(k, dst);
 	replclipr(dst, 0, old);
 }

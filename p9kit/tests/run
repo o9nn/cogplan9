@@ -23,15 +23,23 @@ echo "== pictures (need a display)"
 if ! o/kitview -s /dev/null examples/gallery.ui 2>/dev/null; then
 	echo "skipped: no display"
 else
-	for theme in dark light; do
+	# name, layout, theme, menu or dialog to open
+	while read -r name ui theme open; do
 		out=$(mktemp)
-		o/kitview -t $theme -s "$out" examples/gallery.ui
-		ref=tests/golden/gallery-$theme.bit
+		if [ "$open" = - ]; then o/kitview -t $theme -s "$out" $ui; else o/kitview -t $theme -o $open -s "$out" $ui; fi
+		ref=tests/golden/$name.bit
 		if [ $update = 1 ] || [ ! -f "$ref" ]; then cp "$out" "$ref"; echo "recorded $ref"
-		elif cmp -s "$out" "$ref"; then echo "ok    gallery-$theme"
-		else echo "FAIL  gallery-$theme differs from $ref (tests/run -u accepts the new look)"; fail=1; fi
+		elif cmp -s "$out" "$ref"; then echo "ok    $name"
+		else echo "FAIL  $name differs from $ref (tests/run -u accepts the new look)"; fail=1; fi
 		rm -f "$out"
-	done
+	done <<'LIST'
+gallery-dark examples/gallery.ui dark -
+gallery-light examples/gallery.ui light -
+menus-filemenu-dark examples/menus.ui dark filemenu
+menus-viewmenu-light examples/menus.ui light viewmenu
+menus-prefs-dark examples/menus.ui dark prefs
+menus-confirm-light examples/menus.ui light confirm
+LIST
 fi
 [ $fail = 0 ] && echo "all tests passed" || echo "SOME TESTS FAILED"
 exit $fail

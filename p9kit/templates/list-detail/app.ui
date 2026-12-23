@@ -15,7 +15,14 @@ col gap=0
 				label id=detail text='Pick an item on the left.' tone=muted
 				row gap=8
 					spacer
-					button id=remove text=Remove variant=danger icon=trash disabled=1
+					button id=remove text=Remove variant=danger icon=trash disabled=1 opens=confirmremove
 					button id=edit text=Edit icon=edit disabled=1
 	row pad=8,16 bg=surface border=top
 		label id=status text=Ready tone=muted grow=1
+
+dialog id=confirmremove title='Remove this item?'
+	label id=removewhat text='It will be gone from the list.' tone=muted
+	row
+		spacer
+		button id=keep text=Keep close=1
+		button id=doremove text=Remove variant=danger close=1 default=1

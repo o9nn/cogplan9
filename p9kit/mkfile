@@ -9,7 +9,7 @@ HFILES=include/kit.h src/impl.h
 
 # one name per file in src/; plat_p9p is the plan9port platform file
 SRC=util theme theme_data icons_data paint kit layout event run plat_p9p classes\
-	w_box w_basic w_button w_field w_toggle w_slider w_list w_tabs
+	w_box w_basic w_button w_field w_toggle w_slider w_list w_tabs w_menu
 OFILES=${SRC:%=o/%.o}
 
 all:V: $LIB o/kitview
