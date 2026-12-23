@@ -510,6 +510,8 @@ kclosenode(Kit *k, Knode *n)
 	}
 	k->hover = nil;
 	k->press = nil;
+	k->tip = nil;
+	k->tipshown = 0;
 	k->relayout = 1;
 }
 
@@ -614,21 +616,6 @@ kdialogscope(Kit *k)
 	return nil;
 }
 
-/* the deepest element at p, whether or not it takes the pointer */
-static Knode*
-deepest(Knode *n, Point p)
-{
-	Knode *c, *d;
-
-	if(n == nil || n->hidden || !ptinrect(p, n->r))
-		return nil;
-	if(!(n->class->flags & Kpopup))
-		for(c=n->child; c!=nil; c=c->next)
-			if((d = deepest(c, p)) != nil)
-				return d;
-	return n;
-}
-
 Knode*
 kcontextat(Kit *k, Point p)
 {
@@ -638,7 +625,7 @@ kcontextat(Kit *k, Point p)
 	scope = kdialogscope(k);
 	if(scope == nil)
 		scope = k->root;
-	for(n=deepest(scope, p); n!=nil; n=n->parent)
+	for(n=kdeepest(scope, p); n!=nil; n=n->parent)
 		if((v = kattr(n, "context")) != nil && !n->disabled)
 			return koverlay(k, v, "menu");
 	return nil;

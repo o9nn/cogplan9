@@ -140,6 +140,7 @@ void
 kfocus(Kit *k, Knode *n)
 {
 	k->focus = n;
+	kscrollto(k, n);
 }
 
 static void
@@ -189,6 +190,10 @@ kfreeoverlay(Kit *k, Knode *o)
 		k->press = nil;
 	if(within(k->focus, o))
 		k->focus = nil;
+	if(within(k->tip, o) || within(k->tipblock, o)){
+		k->tip = k->tipblock = nil;
+		k->tipshown = 0;
+	}
 	for(i=0; i<k->nopen; i++)
 		if(within(k->savefocus[i], o))
 			k->savefocus[i] = nil;

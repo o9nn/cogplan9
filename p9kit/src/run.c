@@ -29,13 +29,23 @@ paint(Kit *k)
 	flushimage(display, 1);
 }
 
+static void
+ticker(void *v)
+{
+	for(;;){
+		sleep(100);
+		sendul(v, 0);
+	}
+}
+
 void
 kitrun(Kit *k)
 {
 	Mousectl *mc;
 	Keyboardctl *kc;
+	Channel *tick;
 	Rune r;
-	Alt a[4];
+	Alt a[5];
 	int dirty;
 
 	quotefmtinstall();
@@ -51,7 +61,10 @@ kitrun(Kit *k)
 	a[0].c = mc->c;		a[0].v = &mc->m;	a[0].op = CHANRCV;
 	a[1].c = mc->resizec;	a[1].v = nil;		a[1].op = CHANRCV;
 	a[2].c = kc->c;		a[2].v = &r;		a[2].op = CHANRCV;
-	a[3].op = CHANEND;
+	tick = chancreate(sizeof(ulong), 0);
+	proccreate(ticker, tick, 16*1024);
+	a[3].c = tick;		a[3].v = nil;		a[3].op = CHANRCV;
+	a[4].op = CHANEND;
 	for(;;){
 		dirty = 0;
 		switch(alt(a)){
@@ -67,6 +80,9 @@ kitrun(Kit *k)
 			if(r == Kdel && k->focus == nil)
 				threadexitsall(nil);
 			dirty = kitkey(k, r);
+			break;
+		case 3:
+			dirty = kittick(k);
 			break;
 		}
 		if(dirty)

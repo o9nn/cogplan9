@@ -31,7 +31,7 @@ khit(Kit *k, Knode *n, Point p)
 int
 kbasemouse(Kit *k, Knode *scope, Mouse m)
 {
-	Knode *h, *p, *menu;
+	Knode *h, *p, *menu, *w;
 	int changed;
 
 	if((m.buttons & 4) && !(k->buttons & 4) && (menu = kcontextat(k, m.xy)) != nil){
@@ -47,9 +47,14 @@ kbasemouse(Kit *k, Knode *scope, Mouse m)
 		k->hover = h;
 		changed = 1;
 	}
-	if(h != nil && (m.buttons & (8|16)))
-		changed |= h->class->mouse(k, h, Mwheel, &m);
-	else if(h != nil && k->press == nil)
+	if(m.buttons & (8|16)){
+		/* the wheel goes to the nearest list or scroll that can still move */
+		for(w=kdeepest(scope, m.xy); w!=nil; w=w->parent)
+			if((w->class->flags & Kwheel) && !w->disabled && w->class->mouse(k, w, Mwheel, &m)){
+				changed = 1;
+				break;
+			}
+	}else if(h != nil && k->press == nil)
 		changed |= h->class->mouse(k, h, Mmove, &m);
 	if((m.buttons & 1) && !(k->buttons & 1)){
 		k->press = h;
@@ -71,12 +76,31 @@ kbasemouse(Kit *k, Knode *scope, Mouse m)
 	return changed;
 }
 
+/* the deepest element at p, whether or not it takes the pointer */
+Knode*
+kdeepest(Knode *n, Point p)
+{
+	Knode *c, *d, *best;
+
+	if(n == nil || n->hidden || !ptinrect(p, n->r))
+		return nil;
+	best = nil;
+	if(!(n->class->flags & Kpopup))
+		for(c=n->child; c!=nil; c=c->next)
+			if((d = kdeepest(c, p)) != nil)
+				best = d;
+	return best != nil ? best : n;
+}
+
 int
 kitmouse(Kit *k, Mouse m)
 {
+	int tip;
+
+	tip = ktipmouse(k, &m);
 	if(k->nopen > 0)
-		return kpopupmouse(k, &m);
-	return kbasemouse(k, k->root, m);
+		return kpopupmouse(k, &m) | tip;
+	return kbasemouse(k, k->root, m) | tip;
 }
 
 static void
@@ -92,8 +116,20 @@ collect(Knode *n, Knode **v, int *nv, int max)
 		collect(c, v, nv, max);
 }
 
+static int keyin(Kit*, Rune);
+
 int
 kitkey(Kit *k, Rune r)
+{
+	int hid, used;
+
+	hid = ktiphide(k);
+	used = keyin(k, r);
+	return used | hid;
+}
+
+static int
+keyin(Kit *k, Rune r)
 {
 	Knode *v[256], *scope, *top;
 	int i, nv;
@@ -125,6 +161,7 @@ kitkey(Kit *k, Rune r)
 		if(i == nv)
 			k->focus = v[0];
 		k->focusring = 1;
+		kscrollto(k, k->focus);
 		return 1;
 	}
 	if(k->focus == nil || k->focus->class->key == nil)

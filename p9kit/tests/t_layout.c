@@ -254,6 +254,144 @@ testoverlays(void)
 	kitfree(k);
 }
 
+static void
+wheelat(Kit *k, Point p, int down, Rectangle r)
+{
+	mouseto(k, p, down ? 16 : 8);
+	mouseto(k, p, 0);
+	kitlayout(k, r);
+}
+
+static void
+testscroll(void)
+{
+	Kit *k;
+	Knode *sc, *f, *b1, *b9, *l;
+	Rectangle win;
+	Point g;
+	int i;
+
+	win = Rect(0, 0, 300, 400);
+	k = must("col pad=10\n\tscroll id=sc h=200\n\t\tfield id=f\n"
+		"\t\tbutton id=b1 text=B1\n\t\tbutton id=b2 text=B2\n\t\tbutton id=b3 text=B3\n"
+		"\t\tbutton id=b4 text=B4\n\t\tbutton id=b5 text=B5\n\t\tbutton id=b6 text=B6\n"
+		"\t\tbutton id=b7 text=B7\n\t\tbutton id=b8 text=B8\n\t\tbutton id=b9 text=B9\n"
+		"\tbutton id=after text=After\n");
+	kitbind(k, "b9", count, nil);
+	kitlayout(k, win);
+	sc = kitget(k, "sc");
+	f = kitget(k, "f");
+	b1 = kitget(k, "b1");
+	b9 = kitget(k, "b9");
+	check("scroll: it takes the height it is given", Dy(sc->r) == 200 && kitget(k, "after")->r.min.y == 218);
+	check("scroll: contents start at the top", f->r.min.y == 10 && sc->scroll == 0);
+	check("scroll: a bar's width is kept clear when it overflows", Dx(f->r) == 280 - 12);
+	wheelat(k, mid(b1), 1, win);
+	check("scroll: the wheel moves the contents", sc->scroll == 48 && f->r.min.y == 10 - 48);
+	for(i=0; i<10; i++)
+		wheelat(k, mid(sc), 1, win);
+	check("scroll: it stops at the end", sc->scroll == 372 - 200 && b9->r.max.y == 210);
+	wheelat(k, mid(sc), 0, win);
+	check("scroll: and goes back up", sc->scroll == 372 - 200 - 48);
+	sc->scroll = 0;
+	kitlayout(k, win);
+	mouseto(k, Pt(284, 205), 1);
+	mouseto(k, Pt(284, 205), 0);
+	kitlayout(k, win);
+	check("scroll: a press on the bar below the thumb pages down", sc->scroll == 200 - 48);
+	g = Pt(284, 150);	/* on the thumb now */
+	mouseto(k, g, 1);
+	mouseto(k, Pt(284, 400), 1);
+	kitlayout(k, win);
+	check("scroll: dragging the thumb to the bottom reaches the end", sc->scroll == 172);
+	mouseto(k, Pt(284, 0), 1);
+	mouseto(k, Pt(284, 0), 0);
+	kitlayout(k, win);
+	check("scroll: and back to the top", sc->scroll == 0);
+	k->focus = kitget(k, "b8");
+	kitkey(k, '\t');
+	kitlayout(k, win);
+	check("scroll: Tab scrolls the focused control into view", k->focus == b9 && b9->r.min.y >= 10 && b9->r.max.y <= 210);
+	clicks = 0;
+	click(k, mid(b9));
+	check("scroll: a scrolled control still takes clicks", clicks == 1);
+	kitkey(k, '\t');
+	kitlayout(k, win);
+	check("scroll: Tab to a control outside it leaves it alone", k->focus == kitget(k, "after") && sc->scroll > 0);
+	kitfree(k);
+
+	k = must("col pad=10\n\tscroll id=sc h=200\n\t\tfield id=f\n\t\tbutton id=b text=B\n");
+	kitlayout(k, win);
+	sc = kitget(k, "sc");
+	wheelat(k, mid(kitget(k, "b")), 1, win);
+	check("scroll: contents that fit do not move and get the full width", sc->scroll == 0 && Dx(kitget(k, "f")->r) == 280);
+	kitfree(k);
+
+	k = must("col\n\tscroll id=sc\n\t\tbutton text=1\n\t\tbutton text=2\n\t\tbutton text=3\n\t\tbutton text=4\n");
+	kitlayout(k, win);
+	check("scroll: without h= or grow= its natural height is small", Dy(kitget(k, "sc")->r) == 80);
+	kitfree(k);
+
+	k = must("col pad=10\n\tscroll id=sc h=150\n\t\tlist id=l h=100 items='1|2|3|4|5|6|7|8|9|10|11|12'\n\t\tbutton text=A\n\t\tbutton text=B\n\t\tbutton text=C\n");
+	kitlayout(k, win);
+	sc = kitget(k, "sc");
+	l = kitget(k, "l");
+	wheelat(k, mid(l), 1, win);
+	check("scroll: the wheel over a list inside moves the list first", l->scroll == 3 && sc->scroll == 0);
+	for(i=0; i<6; i++)
+		wheelat(k, Pt(mid(l).x, l->r.min.y + 5 > 10 ? l->r.min.y + 5 : 15), 1, win);
+	check("scroll: once the list is at its end the wheel moves the scroll", l->scroll > 3 && sc->scroll > 0);
+	kitfree(k);
+}
+
+static void
+testtips(void)
+{
+	Kit *k;
+	Knode *a, *b, *c, *d;
+
+	k = must("col\n\trow pad=10 gap=10\n\t\tbutton id=a text=A tip='Save the file' opens=dlg\n"
+		"\t\tbutton id=b text=B tip=Open disabled=1\n\t\tlabel id=c text=Plain\n"
+		"\t\ticon id=d icon=star tip=Starred\n"
+		"dialog id=dlg title=T\n\tbutton id=x text=X tip=Inside close=1\n");
+	kitlayout(k, Rect(0, 0, 400, 300));
+	a = kitget(k, "a");
+	b = kitget(k, "b");
+	c = kitget(k, "c");
+	d = kitget(k, "d");
+	mouseto(k, mid(a), 0);
+	check("tooltip: resting on an element with tip= starts the wait", k->tip == a && !k->tipshown && kittick(k) == 0);
+	k->tipsince -= 1000*1000*1000LL;
+	check("tooltip: after the wait it shows", kittick(k) == 1 && k->tipshown);
+	mouseto(k, mid(d), 0);
+	check("tooltip: moving to another tip shows it at once, even on an icon", k->tip == d && k->tipshown);
+	mouseto(k, mid(c), 0);
+	check("tooltip: an element without one hides it", k->tip == nil && !k->tipshown);
+	mouseto(k, mid(b), 0);
+	k->tipsince -= 1000*1000*1000LL;
+	check("tooltip: a disabled button can have one", kittick(k) == 1 && k->tip == b);
+	mouseto(k, mid(a), 0);
+	mouseto(k, mid(a), 1);
+	check("tooltip: a press hides it", !k->tipshown);
+	mouseto(k, mid(a), 0);
+	k->tipsince -= 1000*1000*1000LL;
+	kittick(k);
+	check("tooltip: and it stays hidden until the pointer leaves", !k->tipshown && k->nopen == 1);
+	mouseto(k, mid(kitget(k, "x")), 0);
+	k->tipsince -= 1000*1000*1000LL;
+	check("tooltip: inside a dialog", kittick(k) == 1 && k->tip == kitget(k, "x"));
+	kitkey(k, 'q');
+	check("tooltip: a key hides it", !k->tipshown);
+	kcloseall(k);
+	mouseto(k, mid(d), 0);
+	k->tipsince -= 1000*1000*1000LL;
+	kittick(k);
+	kdialogopen(k, "dlg");
+	mouseto(k, mid(d), 0);
+	check("tooltip: none for the page behind an open dialog", !k->tipshown && k->tip == nil);
+	kitfree(k);
+}
+
 static Point
 mid(Knode *n)
 {
@@ -397,6 +535,8 @@ threadmain(int argc, char **argv)
 	bad("error: a dialog inside an element", "col\n\tdialog id=d\n", "left margin");
 	bad("error: only menus and dialogs", "menu id=m\n\titem text=x\n", "no main element");
 	testoverlays();
+	testscroll();
+	testtips();
 
 	print("%d checks, %d failed\n", ran, failed);
 	threadexitsall(failed ? "fail" : nil);

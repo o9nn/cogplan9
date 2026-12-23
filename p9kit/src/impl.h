@@ -30,3 +30,7 @@ Knode*	kdialogscope(Kit*);
 enum { Sbelow, Sright, Spoint };
 void	kdrawnode(Kit*, Knode*, Image*);
 int	kdialogenter(Kit*, Knode*);
+Knode*	kdeepest(Knode*, Point);
+void	ktipdraw(Kit*, Image*);
+int	ktipmouse(Kit*, Mouse*);
+int	ktiphide(Kit*);

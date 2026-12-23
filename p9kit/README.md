@@ -13,6 +13,7 @@ that differs on Plan 9 proper is isolated (see *Porting*).
     tools/kit test                       # logic tests, template builds, picture tests
     tools/kit view examples/gallery.ui   # every element; edits to the file reload live
     tools/kit view examples/menus.ui     # menus, submenus, a context menu and dialogs
+    tools/kit view examples/scroll.ui    # a scrolling settings page and tooltips
     tools/kit new list-detail myapp      # start an app from a template
     tools/kit run myapp/app.ui           # generate C, compile, start
 
@@ -68,7 +69,8 @@ parent. Values with spaces are quoted with single quotes.
     		spacer
     		button id=ok text=OK variant=primary icon=check
 
-Every element takes `id=`, `w=`, `h=`, `grow=`, `disabled=1`, `hidden=1`.
+Every element takes `id=`, `w=`, `h=`, `grow=`, `disabled=1`, `hidden=1`,
+and `tip='text'` for a tooltip.
 Space is in pixels; boxes default to a gap of two spacing units.
 
 | Element | Settings |
@@ -85,6 +87,19 @@ Space is in pixels; boxes default to a gap of two spacing units.
 | `list` | `items=a\|b\|c` or `items=@file`, `cols=180,0` (tab-separated columns), `value=` selected row |
 | `tabs` | `items=a\|b\|c`, `for=<stack id>` |
 | `divider`, `spacer` | a hairline; flexible empty space |
+| `scroll` | a column that scrolls when its contents are taller than it: `pad=`, `gap=`, `bg=`, `border=`, `value=` (starting offset in pixels). Its natural height is small, so give it `h=` or `grow=1` |
+
+**Scrolling.** The wheel moves the nearest list or `scroll` under the
+pointer; a list at its end passes the wheel on to the `scroll` around
+it. A bar appears on the right only when the contents overflow: drag
+its thumb, or press above or below it to move a page. Tab, and
+`kfocus()`, scroll whatever they focus into view. Vertical only.
+
+**Tooltips.** `tip=` works on any element, including labels, icons and
+disabled buttons. The tip shows after the pointer rests for 0.6
+seconds, below the element (above it at the bottom of the window).
+Once one shows, moving to another element with a tip shows that one at
+once. A press or a key hides it.
 
 ### Menus and dialogs
 
@@ -169,6 +184,9 @@ check, switch, slider, tabs), `Ksubmit` (Enter in a field or list),
 dialog's id to get it). State is in the node: `text`, `value`,
 `item[]`, `disabled`, `hidden`.
 
+`kitrun` drives tooltips with a timer. A program with its own main loop
+calls `kittick(k)` a few times a second and redraws when it returns 1.
+
 Menus and dialogs from code:
 
     kdialogopen(k, "confirm");           /* and kclose(k), kcloseall(k) */
@@ -203,9 +221,9 @@ also add their own without touching the library: `kregister(&myclass)`.
 
 `mk test` runs three groups:
 
-1. `tests/t_layout.c`: parsing, error messages, layout arithmetic, clicks, keyboard focus, text editing, slider dragging, menus, submenus, context menus, dialogs, alerts, format round trip. Needs no display.
+1. `tests/t_layout.c`: parsing, error messages, layout arithmetic, clicks, keyboard focus, text editing, slider dragging, menus, submenus, context menus, dialogs, alerts, scrolling, tooltips, format round trip. Needs no display.
 2. Every template is generated and compiled.
-3. The gallery, and `examples/menus.ui` with menus and dialogs open, are rendered and compared byte for byte with `tests/golden/`. Needs a display. After an intended visual change, `tests/run -u`. `kitview -o <id> -s out.bit` renders any layout with a menu or dialog open.
+3. The gallery, `examples/menus.ui` with menus and dialogs open, and `examples/scroll.ui` plain, scrolled and with a tooltip, are rendered and compared byte for byte with `tests/golden/`. Needs a display. After an intended visual change, `tests/run -u`. `kitview -o <id> -s out.bit` renders any layout with a menu or dialog open; `-p x,y` rests the pointer there (showing any tooltip) and `-w N` turns the wheel N notches.
 
 ## Porting
 
@@ -215,8 +233,8 @@ also add their own without touching the library: `kregister(&myclass)`.
 
 ## Known gaps
 
-No tooltips, multi-line text, scrolling containers, text selection or
-clipboard yet. Text in dialogs does not wrap: use one label per line.
+No multi-line text, horizontal scrolling, text selection or clipboard
+yet. Tooltips are one line. Text in dialogs does not wrap: use one label per line.
 Menu shortcuts are labels only. Menus do not scroll, so a very long one
 is cut off by the window. Shift-Tab does not go backwards. No
 accessibility interface. Window contents are redrawn whole on each

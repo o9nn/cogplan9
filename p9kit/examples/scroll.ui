@@ -1,0 +1,48 @@
+# Scrolling and tooltips.  kit view examples/scroll.ui
+# Rest the pointer on a toolbar button for its tooltip; scroll the settings with the wheel or the bar.
+window 760 480 title='kit scrolling and tooltips'
+
+col gap=0
+	row pad=8,12 gap=4 bg=surface border=bottom
+		label text=Settings style=title
+		spacer
+		button id=refresh icon=refresh variant=ghost tip='Check for new mail'
+		button id=upload icon=upload variant=ghost tip='Send everything waiting in the outbox'
+		button id=download icon=download variant=ghost tip='Download a copy' disabled=1
+		button id=help icon=info variant=ghost tip='What these settings do'
+	row grow=1 gap=0
+		list id=sections w=200 items='Account|Reading|Writing|Sending|Storage|Advanced' value=0
+		scroll id=page grow=1 pad=16,20 gap=16
+			label text=Account style=bold tone=muted
+			card
+				label text='Name' tone=muted
+				field id=name text='Ada Lovelace'
+				label text='Address' tone=muted
+				field id=addr text='ada@example.org' tip='Where replies go'
+			label text=Reading style=bold tone=muted
+			card
+				switch id=preview text='Show a reading pane' on=1
+				switch id=threads text='Group messages by thread'
+				check id=images text='Load remote images' tip='Remote images can tell the sender you read the message'
+			label text=Writing style=bold tone=muted
+			card
+				check id=plain text='Write plain text only' on=1
+				label text='Signature' tone=muted
+				field id=sig hint='— sent from Plan 9'
+			label text=Sending style=bold tone=muted
+			card
+				label text='Send later by' tone=muted
+				slider id=delay value=20
+				switch id=undo text='Allow undo for ten seconds' on=1
+			label text=Storage style=bold tone=muted
+			card
+				label text='Never delete: removed mail is kept in Expunged' tone=muted
+				row gap=8
+					button id=purge text='Empty Expunged…' variant=danger icon=trash tip='Asks first; this cannot be undone'
+					button id=backup text='Back up now' icon=archive
+			label text=Advanced style=bold tone=muted
+			card
+				switch id=debug text='Log protocol traffic'
+				row gap=8
+					spacer
+					button id=reset text='Reset everything'
