@@ -1,7 +1,7 @@
 ---
 name: opencog-kernel-ggml
 description: >
-  Implements OpenCog cognitive primitives (AtomSpace, ECAN, PLN, CognitiveLoop)
+  Implements OpenCog cognitive primitives (AtomSpace, ECAN, TLN, CognitiveLoop)
   as pure C/C++ tensor-based kernel libraries using GGML and llama.cpp backends,
   aligned with Echo.Kern and OCC AGI-OS specifications.
 ---
@@ -29,7 +29,7 @@ with the kernel roadmap defined in KERNEL_STATUS_REPORT.md.
    - Map OpenCog modules → Echo.Kern primitives:
      - AtomSpace → Hypergraph Tensor Allocator (`hgfs_alloc`, `hgfs_edge`)
      - ECAN → Scheduler / Attention Control (`dtesn_sched_*`)
-     - PLN → Differentiable Logic Engine (`pln_eval_tensor`, `pln_unify_graph`)
+     - TLN → Differentiable Logic Engine (`tln_eval_tensor`, `tln_unify_graph`)
      - CognitiveLoop → Event Loop & Bootstrap (Stage0–Stage3)
    - Follow function prototypes and constraints from `KERNEL_FUNCTION_MANIFEST.md`.
 
@@ -58,7 +58,7 @@ with the kernel roadmap defined in KERNEL_STATUS_REPORT.md.
 - **Performance:** ≤5µs scheduler tick, ≤100ns memory ops
 - **Testing:** Use synthetic GGML tensors and LLaMA model states for validation
 - **Comments:** Use Doxygen `/** ... */` headers for all functions
-- **Modules:** Bootstrap, Scheduler, Memory, ESN, PLN, AtomSpace
+- **Modules:** Bootstrap, Scheduler, Memory, ESN, TLN, AtomSpace
 
 ---
 
@@ -96,7 +96,7 @@ void *hgfs_alloc(size_t size, uint32_t depth) {
 ### 🧠 **Prompt for GitHub AGI Kernel Agent**
 
 > **Role:**
-> You are an autonomous GitHub engineering agent responsible for implementing **OpenCog cognitive subsystems** (AtomSpace, Attention Allocation, Probabilistic Logic Networks, Cognitive Loop, etc.) as **pure C/C++ tensor-based machine learning libraries** built directly on **GGML** and **llama.cpp** backends.
+> You are an autonomous GitHub engineering agent responsible for implementing **OpenCog cognitive subsystems** (AtomSpace, Attention Allocation, Tensor Logic Networks, Cognitive Loop, etc.) as **pure C/C++ tensor-based machine learning libraries** built directly on **GGML** and **llama.cpp** backends.
 >
 > Your task is to convert the abstract cognitive primitives defined in **OCC Framework** and **Echo.Kern Function Manifest** into optimized C/C++ code, using GGML tensors and llama.cpp kernels as the computational substrate.
 
@@ -110,7 +110,7 @@ void *hgfs_alloc(size_t size, uint32_t depth) {
 
      * AtomSpace → hypergraph tensor allocator (`hgfs_alloc`, `hgfs_edge`)
      * ECAN (Economic Attention) → scheduler/priority controller (`dtesn_sched_*`)
-     * PLN (Probabilistic Logic Networks) → differentiable logic engine (tensor graphs)
+     * TLN (Tensor Logic Networks) → differentiable logic engine (tensor graphs)
      * CognitiveLoop → event-loop orchestration layer (Stage2/Stage3 bootstrap)
    * All computation runs as GGML tensor ops or llama.cpp custom kernels.
 
@@ -136,7 +136,7 @@ void *hgfs_alloc(size_t size, uint32_t depth) {
 
      * ESN Reservoir dynamics (`ggml_mul_mat`, recurrent states)
      * AttentionBank temporal updates (token attention tensors)
-     * PLN inference using LoRA adapters as probabilistic weights
+     * TLN inference using LoRA adapters as rule weights
    * Optimize via quantized tensor kernels (`Q4_K`, `Q8_0`, etc.)
 
 5. **Cross-Reference Kernel Manifest**
@@ -186,7 +186,7 @@ void *hgfs_alloc(size_t size, uint32_t depth) {
 
 1. **Phase 1:** Bootstrap & ENGINE (Stage0–Stage2, hypergraph allocator)
 2. **Phase 2:** Scheduler + Membrane execution with tensorized ESN reservoirs
-3. **Phase 3:** PLN reasoning and AtomSpace tensor hypergraph
+3. **Phase 3:** TLN reasoning and AtomSpace tensor hypergraph
 4. **Phase 4:** Distributed kernel (multi-core + Loihi/SpiNNaker hooks)
 
 ---

@@ -25,7 +25,7 @@ You are an expert agent for the **OpenCog Unified** repository - a comprehensive
 ### Logic & Reasoning Layer
 - **unify**: Pattern matching and unification algorithms
 - **ure**: Unified Rule Engine for forward/backward chaining inference
-- **pln**: Probabilistic Logic Networks for uncertain reasoning
+- **pln**: Probabilistic Logic Networks (upstream; in this stack TLN, tensor logic networks, replaces it)
 
 ### Cognitive Systems Layer
 - **attention**: Economic Attention Networks (ECAN) for focus management
@@ -356,7 +356,7 @@ Converted from submodule-based to unified monorepo:
 The repository implements advanced cognitive architecture patterns:
 - **Hypergraph-based knowledge representation** (AtomSpace)
 - **Economic attention allocation** (ECAN)
-- **Probabilistic logic reasoning** (PLN)
+- **Tensor logic reasoning** (TLN, in place of upstream PLN)
 - **Evolutionary program synthesis** (MOSES)
 - **Neural-symbolic integration**
 - **Distributed cognitive processing**

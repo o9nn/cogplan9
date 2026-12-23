@@ -58,7 +58,7 @@ The integration follows a three-layer architecture that clearly separates concer
 **OCC** provides the top-level AGI research platform, offering a comprehensive set of tools for cognitive synergy and AGI development. Key components include:
 
 - AtomSpace: Hypergraph knowledge representation
-- PLN: Probabilistic Logic Networks for reasoning
+- TLN: Tensor Logic Networks for reasoning (rules read as tensor equations over atom weights)
 - ECAN: Economic Attention Network for resource allocation
 - URE: Unified Rule Engine
 - Pattern Mining: Learning from system operation
@@ -108,7 +108,7 @@ The integration process created several new components to bridge the three layer
 **File:** `/home/ubuntu/cognumach/include/mach/cognitive/atomspace_ipc.h`
 
 This header defines cognitive IPC primitives for AtomSpace operations, including:
-- Cognitive message types (atom create, query, update, delete, PLN reasoning, ECAN allocation)
+- Cognitive message types (atom create, query, update, delete, TLN inference, ECAN allocation)
 - Cognitive port types
 - Functions for cognitive message passing
 

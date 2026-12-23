@@ -13,7 +13,7 @@ How do we orchestrate the breathtaking evolution of the OpenCoq cognitive engine
 Subsystem Mapping:
 - Memory System: Tensor state, symbolic storage, evolutionary traces
 - Task System: Reasoner, optimizer, evolutionary engine
-- AI System: PLN, MOSES, attention, causal/temporal logic modules
+- AI System: TLN, MOSES, attention, causal/temporal logic modules
 - Autonomy System: Goal generation, self-modification, meta-cognition
 
 ---
@@ -37,7 +37,7 @@ Phase 2: Neural Integration
 
 Phase 3: Advanced Reasoning
 - [x] #10
-  - PLN node tensor: (L, P), L = logic types, P = probability states
+  - TLN rule tensor: (L, C), L = logic types, C = weight channels
 - [x] #11
   - MOSES program tensor: (G, S, E), G = genome length, S = semantic depth, E = evolutionary epoch
 - [x] #12
@@ -68,8 +68,8 @@ Actionable Issue Steps (for GitHub):
 Title: Phase 2–4: Neural Integration to Emergent Cognition Roadmap
 
 - [ ] Implement ggml tensor operations and neural-symbolic bridges
-- [ ] Architect gradient-based attention using ECAN/PLN paradigms
-- [ ] Complete PLN and MOSES modules, including tensor shape specification
+- [ ] Architect gradient-based attention using ECAN/TLN paradigms
+- [ ] Complete TLN and MOSES modules, including tensor shape specification
 - [ ] Integrate causal and temporal logic with hypergraph pattern encoding
 - [ ] Design self-modifying, goal-generating autonomy modules
 - [ ] Establish rigorous tests—verify all functions are genuinely implemented, not simulated

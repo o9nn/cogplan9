@@ -52,7 +52,7 @@ This work cycle successfully advanced FlareCog from a localized proof-of-concept
 ### Medium Term (Next Quarter)
 1. Implement global coordination layer using D1 and Queues
 2. Scale to 10+ AtomSpace instances
-3. Complete PLN (Probabilistic Logic Networks) formula library
+3. Complete TLN (Tensor Logic Networks) rule library
 4. Build cognitive dashboard for monitoring
 
 ## Technical Challenges Identified

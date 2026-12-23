@@ -10,7 +10,7 @@ description: OpenCog-based dermatological cognitive system for Emacs with AI cha
 **Emacs AIChat SkinTwin** is a groundbreaking integration of OpenCog's cognitive architecture components with a comprehensive dermatological knowledge modeling system, all implemented within the Emacs ecosystem. This project represents the convergence of artificial general intelligence (AGI) research, medical knowledge representation, and practical interactive computing.
 
 The system consists of two major components:
-1. **AIChat**: A cognitive AI framework implementing OpenCog primitives (AtomSpace, ECAN, PLN, MOSES, ESN) in Emacs Lisp
+1. **AIChat**: A cognitive AI framework implementing OpenCog primitives (AtomSpace, ECAN, TLN, MOSES, ESN) in Emacs Lisp
 2. **SkinTwin**: A multiscale dermatological model leveraging the cognitive architecture for medical reasoning and prediction
 
 ## Core Concept
@@ -40,7 +40,7 @@ The foundation is a faithful Emacs Lisp implementation of OpenCog cognitive modu
 - Hypergraph-based knowledge representation
 - Symbolic atom types: concepts, predicates, evaluations, inheritances
 - Pattern matching and graph queries
-- Truth value annotations for uncertain knowledge
+- Weight annotations (Values) for uncertain knowledge
 
 #### ECAN (Economic Attention Networks)
 ```elisp
@@ -57,15 +57,15 @@ The foundation is a faithful Emacs Lisp implementation of OpenCog cognitive modu
 - Automatic decay and forgetting mechanisms
 - Focus management for cognitive resources
 
-#### PLN (Probabilistic Logic Networks)
+#### TLN (Tensor Logic Networks)
 ```elisp
-;; aichat-pln.el - Uncertain reasoning
-(defun aichat-pln-deduction (ab-tv bc-tv)
+;; aichat-tln.el - Uncertain reasoning
+(defun aichat-tln-deduction (ab-w bc-w)
   "Apply deduction rule: (A→B, B→C) ⊢ A→C")
 ```
 
 **Capabilities:**
-- Truth value arithmetic (strength and confidence)
+- Weight arithmetic, channel by channel (strength and confidence as two channels)
 - Deduction, inversion, and revision rules
 - Forward and backward chaining
 - Bayesian inference for medical reasoning
@@ -123,7 +123,7 @@ Attention allocation prioritizes:
 - High-relevance treatment options
 - Emerging diagnostic patterns
 
-#### DermatoLogic (PLN Integration)
+#### DermatoLogic (TLN Integration)
 Reasoning capabilities:
 - Condition diagnosis from symptoms
 - Treatment efficacy inference
@@ -193,7 +193,7 @@ Temporal forecasting:
 ## Key Features
 
 ### 1. Cognitive Medical Reasoning
-Combines symbolic logic (PLN) with subsymbolic learning (MOSES, ESN) for robust medical inference:
+Combines symbolic logic (TLN) with subsymbolic learning (MOSES, ESN) for robust medical inference:
 - **Symbolic**: "If patient has symptom X and Y, likely condition Z"
 - **Subsymbolic**: Pattern recognition from thousands of case histories
 - **Integrated**: Weighted combination based on confidence levels
@@ -370,7 +370,7 @@ Through Org-mode integration, the knowledge base becomes **literate**:
 (require 'aichat-symbolic)    ; Symbolic expressions
 (require 'aichat-opencog)     ; AtomSpace
 (require 'aichat-ecan)        ; Attention
-(require 'aichat-pln)         ; Logic
+(require 'aichat-tln)         ; Logic
 (require 'aichat-moses)       ; Learning
 (require 'aichat-esn)         ; Prediction
 (require 'org)                ; Org-mode
@@ -380,7 +380,7 @@ Through Org-mode integration, the knowledge base becomes **literate**:
 ### Performance Characteristics
 - **AtomSpace**: O(1) lookup, O(n) pattern matching
 - **ECAN**: O(n) spreading activation per step
-- **PLN**: O(n²) forward chaining, O(d^n) backward chaining (d=depth)
+- **TLN**: O(n²) forward chaining, O(d^n) backward chaining (d=depth)
 - **MOSES**: O(g·p) evolution (g=generations, p=population)
 - **ESN**: O(n²) reservoir update, O(n·m) readout (n=reservoir, m=outputs)
 
@@ -398,7 +398,7 @@ Through Org-mode integration, the knowledge base becomes **literate**:
 ;; Input → Attention → Reasoning → Learning → Output
 (defun skintwin-cognitive-pipeline (symptoms)
   (let* ((relevant (ecan-focus-on symptoms))        ; Attention
-         (diagnoses (pln-diagnose relevant))        ; Reasoning
+         (diagnoses (tln-diagnose relevant))        ; Reasoning
          (learned (moses-update-from diagnoses))    ; Learning
          (predicted (esn-forecast diagnoses)))      ; Prediction
     (list :diagnoses diagnoses
@@ -413,7 +413,7 @@ Through Org-mode integration, the knowledge base becomes **literate**:
   ;; Org → AtomSpace
   (aichat-opencog-org-to-atoms)
   ;; Apply reasoning
-  (aichat-pln-forward-chain aichat-opencog-kb 3)
+  (aichat-tln-forward-chain aichat-opencog-kb 3)
   ;; AtomSpace → Org
   (aichat-opencog-atoms-to-org))
 ```
@@ -444,10 +444,10 @@ SkinTwin reasons across biological scales:
 - **System**: Interaction with other body systems
 
 ### 2. Uncertainty Management
-All knowledge includes truth values:
+All knowledge carries weights, with two channels:
 - **Strength**: How likely is this true? (0.0-1.0)
 - **Confidence**: How much evidence do we have? (0.0-1.0)
-- PLN propagates uncertainty through reasoning chains
+- TLN propagates weights through reasoning chains
 
 ### 3. Attention Spreading
 Knowledge activation spreads like neural firing:
@@ -460,7 +460,7 @@ System improves from every interaction:
 - MOSES learns from treatment outcomes
 - ESN adapts from disease progressions
 - ECAN adjusts attention from usage patterns
-- PLN revises beliefs from new evidence
+- TLN revises weights from new evidence
 
 ### 5. Web Integration
 Modern visualization and database:
@@ -555,7 +555,7 @@ M-x skintwin-mode
 ;; Customize cognitive parameters
 (setq aichat-ecan-decay-rate 0.15)           ; Faster attention decay
 (setq aichat-ecan-spread-threshold 0.3)      ; Higher spread threshold
-(setq aichat-pln-reasoning-steps 5)          ; More reasoning steps
+(setq aichat-tln-reasoning-steps 5)          ; More reasoning steps
 (setq skintwin-integration-moses-learn-threshold 10)  ; Learn after 10 cases
 
 ;; Enable learning from interactions

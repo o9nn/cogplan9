@@ -37,7 +37,7 @@ cogllama-core (cogutil, atomspace, cogserver)
     ↓
 cogllama-perception (sensory, vision, perception) ←→ cogllama-memory (atomspace-rocks, attention)
     ↓
-cogllama-knowledge (atomspace, pln, ure, miner) ←→ cogllama-communication (lg-atomese, opencog)
+cogllama-knowledge (atomspace, tln, ure, miner) ←→ cogllama-communication (lg-atomese, opencog)
     ↓
 cogllama-planning (spacetime, cogserver) ←→ cogllama-learning (moses, asmoses, learn)
     ↓
@@ -64,14 +64,14 @@ cogllama-tools (external-tools, ros-behavior-scripting)
  * Implements OpenCog's AtomSpace using GGML tensor graphs where:
  * - Atoms are tensors (nodes in hypergraph)
  * - Links are tensor operations (edges in hypergraph)
- * - Truth values are probability tensors
+ * - Weights are Value tensors (any number of channels per atom)
  * - Attention values are weight tensors
  */
 struct cogllama_atomspace {
     struct ggml_context *ctx;           // GGML context for allocations
     struct ggml_tensor *atoms;          // Atom storage tensor (N x embedding_dim)
     struct ggml_tensor *links;          // Link adjacency tensor (N x N)
-    struct ggml_tensor *truth_values;   // Truth value tensor (N x 2) [strength, confidence]
+    struct ggml_tensor *weights;        // Weight tensor (N x C), C channels per atom
     struct ggml_tensor *attention;      // Attention value tensor (N x 3) [STI, LTI, VLTI]
     size_t atom_count;
     size_t max_atoms;
@@ -100,7 +100,8 @@ uint64_t cogllama_atom_alloc(
  * @link_type: Type of link (InheritanceLink, SimilarityLink, etc.)
  * @outgoing: Array of atom handles to link
  * @n_outgoing: Number of atoms in outgoing set
- * @truth: Truth value [strength, confidence]
+ * @weight: Weight, one float per channel
+ * @n_weight: Number of channels
  * 
  * Creates a directed hyperedge connecting atoms.
  * Implements as tensor operation in GGML graph.
@@ -110,7 +111,8 @@ uint64_t cogllama_link_create(
     enum cogllama_link_type link_type,
     const uint64_t *outgoing,
     size_t n_outgoing,
-    const float truth[2]
+    const float *weight,
+    size_t n_weight
 );
 
 /**
@@ -317,47 +319,47 @@ int cogllama_perception_to_atoms(
 
 ### Components
 - **atomspace**: Core hypergraph knowledge base
-- **pln**: Probabilistic Logic Networks
+- **tln**: Tensor Logic Networks (in place of PLN)
 - **ure**: Unified Rule Engine
 - **miner**: Pattern mining and discovery
 
 ### GGML Implementation
 
-#### PLN as Tensor Operations
+#### TLN as Tensor Operations
 
 ```c
 /**
- * cogllama_pln - Probabilistic Logic Networks engine
+ * cogllama_tln - Tensor Logic Networks engine
  * 
- * Implements PLN inference using tensor operations for
- * efficient parallel probabilistic reasoning.
+ * Implements TLN inference: each rule is a tensor equation
+ * (a join of its clauses' weight tensors), evaluated in parallel.
  */
-struct cogllama_pln {
+struct cogllama_tln {
     struct cogllama_atomspace *atomspace;
     struct ggml_context *ctx;
     struct ggml_tensor *inference_graph;
 };
 
 /**
- * cogllama_pln_deduction - Deductive inference
- * @pln: PLN engine
+ * cogllama_tln_deduction - Deductive inference
+ * @tln: TLN engine
  * @premise1: First premise atom
  * @premise2: Second premise atom
  * @conclusion: Output conclusion atom
  * 
  * Performs deductive inference: A→B, B→C ⊢ A→C
- * Implements as tensor operation with truth value propagation.
+ * Implements as a tensor contraction over the premises' weights.
  */
-int cogllama_pln_deduction(
-    struct cogllama_pln *pln,
+int cogllama_tln_deduction(
+    struct cogllama_tln *tln,
     uint64_t premise1,
     uint64_t premise2,
     uint64_t *conclusion
 );
 
 /**
- * cogllama_pln_induction - Inductive inference
- * @pln: PLN engine
+ * cogllama_tln_induction - Inductive inference
+ * @tln: TLN engine
  * @observations: Array of observed atom pairs
  * @n_observations: Number of observations
  * @hypothesis: Output hypothesis atom
@@ -365,24 +367,24 @@ int cogllama_pln_deduction(
  * Performs inductive generalization from observations.
  * Uses statistical tensor operations for pattern generalization.
  */
-int cogllama_pln_induction(
-    struct cogllama_pln *pln,
+int cogllama_tln_induction(
+    struct cogllama_tln *tln,
     const struct cogllama_observation *observations,
     size_t n_observations,
     uint64_t *hypothesis
 );
 
 /**
- * cogllama_pln_abduction - Abductive inference
- * @pln: PLN engine
+ * cogllama_tln_abduction - Abductive inference
+ * @tln: TLN engine
  * @observation: Observed fact
  * @explanation: Output explanatory hypothesis
  * 
  * Generates explanatory hypotheses for observations.
  * Implements inference to the best explanation.
  */
-int cogllama_pln_abduction(
-    struct cogllama_pln *pln,
+int cogllama_tln_abduction(
+    struct cogllama_tln *tln,
     uint64_t observation,
     uint64_t *explanation
 );
@@ -1047,7 +1049,7 @@ struct cogllama_system {
     struct cogllama_sensory_processor *perception;
     
     // Knowledge
-    struct cogllama_pln *pln;
+    struct cogllama_tln *tln;
     struct cogllama_ure *ure;
     struct cogllama_miner *miner;
     
@@ -1176,7 +1178,7 @@ install(DIRECTORY include/
 | cogllama-core | Pattern matching | ≤100µs | 10K matches/s |
 | cogllama-perception | Audio perception | ≤10ms | 100 chunks/s |
 | cogllama-perception | Vision perception | ≤50ms | 20 frames/s |
-| cogllama-knowledge | PLN inference | ≤5ms | 200 inferences/s |
+| cogllama-knowledge | TLN inference | ≤5ms | 200 inferences/s |
 | cogllama-knowledge | Pattern mining | ≤1s | Variable |
 | cogllama-planning | Goal planning | ≤100ms | 10 plans/s |
 | cogllama-learning | MOSES evolution | ≤10s/gen | Variable |
@@ -1296,7 +1298,7 @@ int main() {
         COGLLAMA_INHERITANCE_LINK,
         outgoing,
         2,
-        (float[]){0.9f, 0.8f}  // [strength, confidence]
+        (float[]){0.9f, 0.8f}, 2  // weight: two channels
     );
     
     // Run cognitive cycle
@@ -1468,7 +1470,7 @@ cogllama_register_custom_op(
 - [ ] Perception-to-atoms conversion
 
 ### Phase 3: Knowledge (Months 7-9)
-- [ ] PLN inference engine
+- [ ] TLN inference engine
 - [ ] URE rule engine
 - [ ] Pattern miner
 - [ ] Knowledge persistence
