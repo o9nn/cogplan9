@@ -14,6 +14,7 @@ that differs on Plan 9 proper is isolated (see *Porting*).
     tools/kit view examples/gallery.ui   # every element; edits to the file reload live
     tools/kit view examples/menus.ui     # menus, submenus, a context menu and dialogs
     tools/kit view examples/scroll.ui    # a scrolling settings page and tooltips
+    tools/kit view examples/text.ui      # multi-line text, selection, wrapped labels
     tools/kit new list-detail myapp      # start an app from a template
     tools/kit run myapp/app.ui           # generate C, compile, start
 
@@ -31,12 +32,13 @@ Each layer only knows the ones above it in this list.
 
 | Layer | Files | What it owns |
 |---|---|---|
-| Platform | `src/plat_*.c` | Opening and resizing the window. Nothing else differs between systems. |
+| Platform | `src/plat_*.c` | Opening and resizing the window, and the clipboard. Nothing else differs between systems. |
 | Paint | `src/paint.c` | The effects `libdraw` lacks: smooth rounded shapes, outlines, soft shadows, icons. |
 | Theme | `src/theme.c`, `themes/*.theme` | Design tokens: colours, fonts, radius, control height, spacing unit. |
 | Tree | `src/kit.c` | Elements, the layout language, writing a layout back out. |
 | Layout | `src/layout.c`, `src/w_box.c` | Natural sizes, then rows and columns hand out space. |
 | Input | `src/event.c` | Hover, press, keyboard focus, Tab order. |
+| Text | `src/edit.c`, `src/wrap.c` | Selection, clipboard and editing keys; breaking text into lines. |
 | Widgets | `src/w_*.c` | One file per element (or pair of similar ones). |
 | Tools | `tools/` | `kitview` (preview, generator, renderer), `kit` (front end), `mkdata`. |
 
@@ -78,10 +80,11 @@ Space is in pixels; boxes default to a gap of two spacing units.
 | `row`, `col` | `pad=N` or `pad=V,H`, `gap=`, `align=start\|center\|end\|stretch`, `bg=<token>`, `border=top\|bottom\|left\|right\|all` |
 | `stack` | shows only the child numbered `value=`; pair with `tabs for=` |
 | `card` | a raised surface; `elevation=0..3` |
-| `label` | `text=`, `style=title\|bold`, `tone=<token>`, `align=left\|center\|right` |
+| `label` | `text=`, `style=title\|bold`, `tone=<token>`, `align=left\|center\|right`, `wrap=1` to break long text to fit (`\n` in `text=` is then a new line) |
 | `icon` | `icon=<name>`, `size=`, `tone=<token>` |
 | `button` | `text=` and/or `icon=`, `variant=primary\|secondary\|ghost\|danger` |
-| `field` | `text=`, `hint=`, `icon=` |
+| `field` | `text=`, `hint=`, `icon=`, `readonly=1` |
+| `textarea` | many lines, wrapped to its width: `text=` (`\n` new line, `\t` tab, `\\` backslash) or `text=@file`, `hint=`, `lines=` (natural height, default 5), `readonly=1` |
 | `check`, `switch` | `text=`, `on=1` |
 | `slider` | `value=0..100` |
 | `list` | `items=a\|b\|c` or `items=@file`, `cols=180,0` (tab-separated columns), `value=` selected row |
@@ -100,6 +103,23 @@ disabled buttons. The tip shows after the pointer rests for 0.6
 seconds, below the element (above it at the bottom of the window).
 Once one shows, moving to another element with a tip shows that one at
 once. A press or a key hides it.
+
+**Editing text.** The same in `field` and `textarea`:
+
+| Action | How |
+|---|---|
+| Select | drag; double click for a word, triple for a line; Shift and click to extend (plan9port only: Plan 9 does not report Shift) |
+| Copy, cut, paste | `^C`, `^X`, `^V`; or button 3 for a menu, which also has Select all; or, holding button 1, press 2 to cut and 3 to paste |
+| Delete | Backspace, Delete, `^W` the word before the cursor, `^U` the line (in a textarea, back to its start) |
+| Move | arrows, Home or `^A`, End or `^E`; Page Up and Page Down in a textarea |
+
+Enter makes a new line in a `textarea`, even in a dialog, and submits a
+`field`. Tab moves to the next element in both; a tab can be pasted.
+An element with its own `context=` keeps that menu on button 3.
+Text pasted into a `field` becomes one line.
+
+The clipboard is the system's: `/dev/snarf` on Plan 9, the X clipboard
+under plan9port, which WSL shares with Windows.
 
 ### Menus and dialogs
 
@@ -184,8 +204,15 @@ check, switch, slider, tabs), `Ksubmit` (Enter in a field or list),
 dialog's id to get it). State is in the node: `text`, `value`,
 `item[]`, `disabled`, `hidden`.
 
-`kitrun` drives tooltips with a timer. A program with its own main loop
-calls `kittick(k)` a few times a second and redraws when it returns 1.
+`kitrun` drives tooltips, and scrolling while a selection is dragged
+outside a textarea, with a timer. A program with its own main loop calls
+`kittick(k)` a few times a second and redraws when it returns 1.
+
+Text from code: `ksettext(n, s)` replaces it all; `kinsert(k, n, s)`
+replaces the selection; `ksetsel(k, n, from, to)` selects by byte offset
+and scrolls there; `kgetsel(n)` copies the selection. `kcut`, `kcopy` and
+`kpaste` act on an element; `ksnarfput` and `ksnarfget` use the clipboard
+directly.
 
 Menus and dialogs from code:
 
@@ -221,9 +248,9 @@ also add their own without touching the library: `kregister(&myclass)`.
 
 `mk test` runs three groups:
 
-1. `tests/t_layout.c`: parsing, error messages, layout arithmetic, clicks, keyboard focus, text editing, slider dragging, menus, submenus, context menus, dialogs, alerts, scrolling, tooltips, format round trip. Needs no display.
+1. `tests/t_layout.c`: parsing, error messages, layout arithmetic, clicks, keyboard focus, text editing, slider dragging, menus, submenus, context menus, dialogs, alerts, scrolling, tooltips, selection, clipboard, textareas, wrapped labels, format round trip. Needs no display.
 2. Every template is generated and compiled.
-3. The gallery, `examples/menus.ui` with menus and dialogs open, and `examples/scroll.ui` plain, scrolled and with a tooltip, are rendered and compared byte for byte with `tests/golden/`. Needs a display. After an intended visual change, `tests/run -u`. `kitview -o <id> -s out.bit` renders any layout with a menu or dialog open; `-p x,y` rests the pointer there (showing any tooltip) and `-w N` turns the wheel N notches.
+3. The gallery, `examples/menus.ui` with menus and dialogs open, `examples/scroll.ui` plain, scrolled and with a tooltip, and `examples/text.ui` plain, with text selected and with a dialog, are rendered and compared byte for byte with `tests/golden/`. Needs a display. After an intended visual change, `tests/run -u`. `kitview -o <id> -s out.bit` renders any layout with a menu or dialog open; `-p x,y` rests the pointer there (showing any tooltip) and `-w N` turns the wheel N notches; `-e id,from,to` focuses a text element with that range selected.
 
 ## Porting
 
@@ -233,8 +260,12 @@ also add their own without touching the library: `kregister(&myclass)`.
 
 ## Known gaps
 
-No multi-line text, horizontal scrolling, text selection or clipboard
-yet. Tooltips are one line. Text in dialogs does not wrap: use one label per line.
+No undo in text. No horizontal scrolling, and a textarea always wraps.
+Selecting with Shift and the arrow keys is not possible, because Plan 9
+keyboards do not report Shift. Text in labels and lists cannot be
+selected (use a readonly textarea). Under plan9port, very large
+clipboard contents that the owner sends in pieces are not read.
+Tooltips are one line.
 Menu shortcuts are labels only. Menus do not scroll, so a very long one
 is cut off by the window. Shift-Tab does not go backwards. No
 accessibility interface. Window contents are redrawn whole on each

@@ -1,0 +1,28 @@
+# Multi-line text, wrapped labels, selection and the clipboard.  kit view examples/text.ui
+window 760 520 title='kit text'
+
+col gap=0
+	row pad=8,12 gap=8 bg=surface border=bottom
+		label text='New message' style=title
+		spacer
+		button id=discard text=Discard variant=ghost opens=confirm
+		button id=send text=Send variant=primary icon=send
+	row grow=1 gap=0
+		col grow=1 pad=16 gap=10
+			field id=to text='ken@example.org' hint=To
+			field id=subject hint=Subject text='Notes on the text widgets'
+			textarea id=body grow=1 hint='Write something' text='Hello,\n\nA textarea wraps long lines to its width and keeps the ones you type. Drag to select, or click twice for a word and three times for a line.\n\n\t- Copy, cut and paste with ^C, ^X and ^V\n\t- or button 3 for a menu\n\t- or hold button 1 and press 2 to cut, 3 to paste\n\nThe wheel and the bar scroll it, and dragging a selection past the edge scrolls too.\n\nIt also handles non-English text: naïve café, größer, Ελληνικά, кириллица.\n\nRegards,\nAda'
+		col w=250 pad=16 gap=12 bg=surface border=left
+			label text='About labels' style=bold
+			label wrap=1 tone=muted text='A label with wrap=1 breaks its text to fit, and the elements below it move to make room.'
+			divider
+			label text='Read only' style=bold
+			textarea id=log lines=6 readonly=1 text='09:14 connected\n09:14 3 new messages\n09:20 sent: Re: draw masks and why they are enough for all of this\n09:31 idle\n09:45 1 new message\n09:58 idle\n10:02 sent: lunch'
+			label wrap=1 tone=muted text='Its text can be selected and copied but not changed.'
+
+dialog id=confirm title='Discard this message?' w=360
+	label wrap=1 tone=muted text='What you have written so far will be lost. A draft is not kept, because this is only an example.'
+	row
+		spacer
+		button id=keep text='Keep writing' close=1
+		button id=drop text=Discard variant=danger close=1 default=1

@@ -132,6 +132,7 @@ paint(void)
 
 static char *openid;	/* -o: a menu or dialog to show in the picture */
 static Point pointer = {-1, -1};	/* -p: where the pointer rests, with any tooltip showing */
+static char *editsel;	/* -e id,from,to: focus a field or textarea with that text selected */
 static int wheel;	/* -w: wheel notches there, + down, - up */
 
 /* put the pointer where -p says and turn the wheel as -w says */
@@ -187,6 +188,20 @@ showoverlay(char *id)
 	return kmenuopen(kit, id, addpt(kit->root->r.min, Pt(24, 24)));
 }
 
+static void
+poseselection(void)
+{
+	char *f[3], *s;
+	Knode *n;
+
+	s = kstrdup(editsel);
+	if(getfields(s, f, nelem(f), 0, ",") != 3 || (n = kitget(kit, f[0])) == nil)
+		sysfatal("-e wants id,from,to");
+	kfocus(kit, n);
+	ksetsel(kit, n, atoi(f[1]), atoi(f[2]));
+	free(s);
+}
+
 static int
 writebit(int w, int h, char *path)
 {
@@ -198,6 +213,8 @@ writebit(int w, int h, char *path)
 		return -1;
 	kitlayout(kit, img->r);
 	pose(img->r);
+	if(editsel != nil)
+		poseselection();
 	if(openid != nil){	/* open it against the laid-out window */
 		kcloseall(kit);
 		showoverlay(openid);
@@ -374,7 +391,7 @@ timerproc(void *v)
 static void
 usage(void)
 {
-	fprint(2, "usage: kitview [-g] [-s picture.bit] [-o menu-or-dialog] [-p x,y] [-w notches] [-t dark|light] layout.ui\n");
+	fprint(2, "usage: kitview [-g] [-s picture.bit] [-o menu-or-dialog] [-p x,y] [-w notches] [-e id,from,to] [-t dark|light] layout.ui\n");
 	threadexitsall("usage");
 }
 
@@ -412,6 +429,9 @@ threadmain(int argc, char **argv)
 		pointer.x = atoi(p);
 		p = strchr(p, ',');
 		pointer.y = p != nil ? atoi(p+1) : 0;
+		break;
+	case 'e':
+		editsel = EARGF(usage());
 		break;
 	case 'w':
 		wheel = atoi(EARGF(usage()));
@@ -478,7 +498,7 @@ threadmain(int argc, char **argv)
 		dirty = 0;
 		switch(alt(a)){
 		case 0:
-			if((mc->m.buttons & 4) && kit->nopen == 0 && kcontextat(kit, mc->m.xy) == nil){
+			if((mc->m.buttons & 5) == 4 && kit->nopen == 0 && kcontextat(kit, mc->m.xy) == nil){
 				/* button 3 is the viewer's menu, except over an element with context= */
 				switch(menuhit(3, mc, &menu, nil)){
 				case 0:

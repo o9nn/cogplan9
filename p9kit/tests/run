@@ -42,6 +42,10 @@ menus-confirm-light examples/menus.ui light confirm
 scroll-dark examples/scroll.ui dark -
 scroll-tooltip-dark examples/scroll.ui dark - -p 676,24
 scroll-scrolled-light examples/scroll.ui light - -p 450,300 -w 5
+text-dark examples/text.ui dark -
+text-selected-dark examples/text.ui dark - -e body,20,190
+text-selected-light examples/text.ui light - -e body,160,330
+text-dialog-dark examples/text.ui dark confirm
 LIST
 fi
 [ $fail = 0 ] && echo "all tests passed" || echo "SOME TESTS FAILED"

@@ -107,8 +107,11 @@ ksettext(Knode *n, char *s)
 	t = kstrdup(s);
 	free(n->text);
 	n->text = t;
+	n->ver++;
+	n->goal = -1;
 	if(n->cursor > strlen(t))
 		n->cursor = strlen(t);
+	n->mark = n->cursor;
 }
 
 void

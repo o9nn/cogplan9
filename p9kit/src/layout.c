@@ -39,11 +39,19 @@ kmeasure(Kit *k, Knode *n)
 void
 kitlayout(Kit *k, Rectangle r)
 {
-	kmeasure(k, k->root);
-	k->root->r = r;
-	if(k->root->class->arrange != nil)
-		k->root->class->arrange(k, k->root);
-	kpopuplayout(k);
+	int i;
+
+	/* wrapped text knows its height only once it has a width, so it may take a second pass */
+	for(i=0; i<3; i++){
+		k->again = 0;
+		kmeasure(k, k->root);
+		k->root->r = r;
+		if(k->root->class->arrange != nil)
+			k->root->class->arrange(k, k->root);
+		kpopuplayout(k);
+		if(!k->again)
+			break;
+	}
 	k->relayout = 0;
 }
 
