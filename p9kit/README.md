@@ -155,3 +155,21 @@ text selection or clipboard yet. Shift-Tab does not go backwards. No
 accessibility interface. Window contents are redrawn whole on each
 change, which is fine at this size and would need damage tracking for
 very large trees.
+
+## Where kit lives
+
+This repository (the local hub `C:\9dev\p9kit.git`) is the one source of
+kit's history. The `p9kit/` folders in cogfernos and cogplan9 are git
+subtrees of it, so each change is made once here and pulled into them.
+
+From a cogfernos or cogplan9 checkout, once:
+
+    git remote add kit /mnt/c/9dev/p9kit.git
+
+To bring kit changes into the repository:
+
+    git subtree pull --prefix=p9kit kit main
+
+To send a change made inside `p9kit/` back to kit:
+
+    git subtree push --prefix=p9kit kit main
