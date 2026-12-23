@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2025-2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Plan9Cog Cognitive VM Extensions
  * Enhanced virtual memory management for cognitive operations
  * Based on Cognumach cognitive VM integration

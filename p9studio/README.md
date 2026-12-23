@@ -70,3 +70,7 @@ once before the first draw. From a handler use `uiget`, `uisettext`,
 
 Field cursor is always at the end; no keyboard focus traversal; list
 scrolls by wheel only; item text cannot contain `'` or `|` when inlined.
+
+## License
+
+Copyright (C) 2026 by OpenCog Foundation, `AGPL-3.0-or-later`; see [LICENSE](LICENSE).

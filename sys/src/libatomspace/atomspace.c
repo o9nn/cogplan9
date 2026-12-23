@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2025-2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * AtomSpace implementation for Plan9Cog
  * Hypergraph knowledge representation system
  */

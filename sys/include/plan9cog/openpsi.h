@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * OpenPsi - Goal-directed behavior system for Plan9Cog
  *
  * Implements OpenCog's OpenPsi framework for motivational

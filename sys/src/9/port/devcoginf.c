@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * devcoginf - Inference Debugging Interface
  * 
  * Provides file-based interface for debugging TLN inference.

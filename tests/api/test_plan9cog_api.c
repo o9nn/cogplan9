@@ -1,3 +1,7 @@
+/*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
 #include "../test_macros.h"
 #include <plan9cog/plan9cog.h>
 

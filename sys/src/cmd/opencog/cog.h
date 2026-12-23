@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * opencog for Plan 9: a small AtomSpace with pattern matching,
  * tensor-logic inference and ECAN-style attention, served over 9P.
  *

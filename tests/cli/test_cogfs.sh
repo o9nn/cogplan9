@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (C) 2026 by OpenCog Foundation
+# SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Mock cogfs for testing purposes
 mkdir -p /tmp/cogfs/atom

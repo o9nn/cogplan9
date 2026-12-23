@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026 by OpenCog Foundation
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Plan9Cog Test Runner
 # Runs all unit tests and integration tests

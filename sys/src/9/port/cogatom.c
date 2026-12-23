@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Kernel AtomSpace, TLN inference and ECAN attention - cogatom.c
  *
  * The one kernel AtomSpace: the CogAtom/CogAtomSpace of portdat.h.

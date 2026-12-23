@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright (C) 2026 by OpenCog Foundation
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # p9studio: design a Plan 9 window as a text file, watch it live, get a C program.
 #
 #	p9studio edit  file.layout		open the live studio (edit the file in any editor; it reloads)

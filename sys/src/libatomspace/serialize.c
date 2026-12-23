@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2025-2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * AtomSpace serialization for Plan9Cog
  * Supports persistence via any Plan 9 file descriptor
  * (local files, network connections, pipes)
