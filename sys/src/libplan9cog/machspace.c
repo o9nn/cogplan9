@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2025-2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * MachSpace - distributed hypergraph memory system for Plan9Cog
  *
  * Leverages Plan 9's network transparency via 9P protocol.

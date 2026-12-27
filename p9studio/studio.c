@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * p9studio: look at a layout file as a live window, drag its widgets
  * about (the file is rewritten), and turn it into a C program.
  *

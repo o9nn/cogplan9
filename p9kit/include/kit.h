@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * kit: a themed widget framework for Plan 9's draw(3).
  *
  * Include after <u.h> <libc.h> <draw.h> <thread.h> <mouse.h> <keyboard.h>.

@@ -331,4 +331,4 @@ Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
 
 ## License
 
-Plan 9 Foundation License (see LICENSE file), except `sys/src/cmd/cogfs/`, which is AGPL-3.0-or-later, copyright OpenCog Foundation (see LICENSE.agpl)
+Plan 9 Foundation License (see LICENSE file), except the parts added for OpenCog (kernel cog files, libraries, commands, tests, p9kit, p9studio), which are AGPL-3.0-or-later, copyright OpenCog Foundation (see LICENSING.md)

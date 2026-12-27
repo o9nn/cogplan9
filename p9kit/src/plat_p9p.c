@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * plan9port: the window size is asked for through the winsize global.
  *
  * The clipboard is written with putsnarf, which claims both the X

@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Text broken into lines to fit a width, for textarea and label wrap=1;
  * and the \n escapes that let a one-line layout setting hold it.
  */

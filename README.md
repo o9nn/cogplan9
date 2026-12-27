@@ -46,4 +46,4 @@ mkdir build && cd build && cmake .. && make && ctest
 
 ## License
 
-MIT
+MIT for the `cog` library described here. Other parts of this repository differ: see [LICENSING.md](LICENSING.md).

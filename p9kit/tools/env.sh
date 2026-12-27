@@ -1,3 +1,5 @@
+# Copyright (C) 2026 by OpenCog Foundation
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Sourced by tools/kit and tests/run.  Finds plan9port: $PLAN9 if it is set and
 # valid, else /usr/local/plan9, else a plan9port folder beside this tree or in $HOME.
 if [ -z "${PLAN9:-}" ] || [ ! -x "$PLAN9/bin/9c" ]; then

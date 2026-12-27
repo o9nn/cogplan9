@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * The paint layer: the visual effects that draw(3) does not have,
  * built from the one thing it does have for this: drawing a colour
  * through a mask.  Each effect computes a small greyscale mask once

@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Menus and dialogs: overlays shown above the main element.
  *
  * Both are defined at the left margin of the layout, after the main

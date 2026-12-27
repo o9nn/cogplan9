@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Temporal Reasoning for Plan9Cog
  *
  * Provides time-aware AtomSpace operations leveraging

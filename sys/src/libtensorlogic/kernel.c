@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Kernel Machines in Tensor Logic
  * Y[Q] = f(A[i]Y[i]K[Q,i] + B)
  */

@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * AtomSpace <-> tensor bridge
  *
  * A link type is a relation held as a tensor indexed by atoms.

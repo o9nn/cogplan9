@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * kitview: run a layout file in a window and reload it whenever it is
  * saved; also the C generator (-g) and picture renderer (-s).
  */

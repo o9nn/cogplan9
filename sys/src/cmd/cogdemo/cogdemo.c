@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2025-2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * cogdemo - Plan9Cog demonstration program
  * Shows basic AtomSpace, TLN, and ECAN operations
  */

@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * cogproctest - Test program for /proc/pid/cog interface
  * 
  * Demonstrates usage of per-process cognitive namespace

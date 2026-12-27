@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Unit Tests for Tensor Logic Networks
  * Tests the AtomSpace <-> tensor bridge and TLN inference
  */

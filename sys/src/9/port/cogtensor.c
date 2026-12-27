@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * Cognitive Tensor Logic - cogtensor.c
  *
  * Kernel-level tensor logic implementation for Plan9Cog.

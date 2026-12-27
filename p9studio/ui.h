@@ -1,4 +1,8 @@
 /*
+ * Copyright (C) 2026 by OpenCog Foundation
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/*
  * p9studio runtime: a layout file becomes a window of widgets.
  * Shared by the studio (preview/edit) and by generated apps.
  */
